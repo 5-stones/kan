@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm
 
 import type { dbClient } from "@kan/db/client";
 import {
+  account,
   boards,
   cardActivities,
   cards,
@@ -16,6 +17,17 @@ import {
   workspaces,
 } from "@kan/db/schema";
 import { generateUID } from "@kan/shared/utils";
+
+/* --------------------------------------------------------------------- sso */
+
+/** The ID token from the user's latest Keycloak (OIDC) sign-in, for RP-initiated logout */
+export const getOidcIdToken = async (db: dbClient, userId: string) => {
+  const row = await db.query.account.findFirst({
+    columns: { idToken: true },
+    where: and(eq(account.userId, userId), eq(account.providerId, "oidc")),
+  });
+  return row?.idToken ?? null;
+};
 
 /* ---------------------------------------------------------------- settings */
 

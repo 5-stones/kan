@@ -15,6 +15,7 @@ import {
 import { env } from "~/env";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { getAvatarUrl } from "~/utils/helpers";
+import { api } from "~/utils/api"; // coraggio
 
 interface UserMenuProps {
   imageUrl: string | undefined;
@@ -35,12 +36,16 @@ export default function UserMenu({
 }: UserMenuProps) {
   const router = useRouter();
   const isMobile = useIsMobile();
+  const logoutUrl = api.coraggio.auth.logoutUrl.useMutation(); // coraggio
 
   const handleLogout = async () => {
     if (onCloseSideNav && isMobile) {
       onCloseSideNav();
     }
+    // coraggio: also end the Keycloak session, or /sso would sign straight back in
+    const keycloakLogout = await logoutUrl.mutateAsync().catch(() => null);
     await authClient.signOut();
+    if (keycloakLogout?.url) return window.location.assign(keycloakLogout.url);
     router.push("/login");
   };
 

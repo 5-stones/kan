@@ -46,6 +46,10 @@ export const initAuth = (db: dbClient) => {
       },
     },
     socialProviders: configuredProviders,
+    // coraggio: a Keycloak sign-in (verified email) links to the existing user with that email
+    account: {
+      accountLinking: { enabled: true, trustedProviders: ["oidc"] },
+    },
     user: {
       deleteUser: {
         // coraggio: accounts are deleted by support on request, not self-service
@@ -60,6 +64,10 @@ export const initAuth = (db: dbClient) => {
         },
       },
     },
+    // coraggio: OAuth errors Better Auth can't tie to a sign-in (state_mismatch,
+    // please_restart_the_process: e.g. a second tab finishing the same Keycloak sign-in) go to
+    // the login page, which forwards signed-in users and otherwise explains
+    onAPIError: { errorURL: "/login" },
     plugins: createPlugins(db),
     databaseHooks: createDatabaseHooks(db),
     hooks: createMiddlewareHooks(db),

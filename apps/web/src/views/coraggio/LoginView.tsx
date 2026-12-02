@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { env } from "next-runtime-env";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { authClient } from "@kan/auth/client";
 import { CORAGGIO_APP_NAME } from "@kan/shared";
@@ -24,9 +24,17 @@ const inputClassName =
  */
 export default function LoginView() {
   const router = useRouter();
-  const redirect = useSearchParams().get("next");
+  const searchParams = useSearchParams();
+  const redirect = searchParams.get("next");
   const callbackURL = redirect ?? "/boards";
   const isSignUpDisabled = env("NEXT_PUBLIC_DISABLE_SIGN_UP") === "true";
+  const isSsoEnabled = env("NEXT_PUBLIC_OIDC_LOGIN") === "true";
+  const adminUrl = env("NEXT_PUBLIC_CORAGGIO_ADMIN_URL");
+  // Better Auth sends a failed Keycloak sign-in back here with ?error=…:
+  // unable_to_create_user = no invite to a workspace (sign-up is locked); anything else
+  // (state_mismatch, please_restart_the_process) = an interrupted or repeated sign-in
+  const ssoError = searchParams.get("error");
+  const isNoAccess = ssoError === "unable_to_create_user";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,8 +45,16 @@ export default function LoginView() {
     null,
   );
 
-  const { data } = authClient.useSession();
-  if (data?.user.id) router.push(callbackURL);
+  const { data, isPending: isSessionPending } = authClient.useSession();
+  const isSignedIn = !!data?.user.id;
+  useEffect(() => {
+    if (isSignedIn) router.push(callbackURL);
+  }, [isSignedIn, router, callbackURL]);
+
+  const signInWithSso = () => {
+    setIsPending(true);
+    router.push(`/sso?callbackURL=${encodeURIComponent(callbackURL)}`);
+  };
 
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -66,6 +82,16 @@ export default function LoginView() {
     setIsPending(false);
   };
 
+  // Don't flash the form while checking for a session, or before forwarding a signed-in user
+  if (isSessionPending || isSignedIn) {
+    return (
+      <>
+        <PageHead title={t`Sign in | coragg.io`} />
+        <main className="min-h-screen bg-[#1d1912]" />
+      </>
+    );
+  }
+
   return (
     <>
       <PageHead title={t`Sign in | coragg.io`} />
@@ -82,6 +108,27 @@ export default function LoginView() {
             magicLinkRecipient ? "sm:py-16" : "sm:pt-20"
           }`}
         >
+          {ssoError && !isNoAccess && !magicLinkRecipient && (
+            <p className="mb-8 text-center text-[#c6c5c3]">
+              {t`That sign-in didn't finish. Please try again.`}
+            </p>
+          )}
+          {isNoAccess && !magicLinkRecipient && (
+            <div className="mb-10 rounded-md border border-[#6f6c69] px-6 py-5 text-center">
+              <p className="mb-2 text-xl font-bold">{t`You don't have access yet`}</p>
+              <p className="text-[#c6c5c3]">
+                {t`Your account isn't part of a coragg.io workspace. If your diocese already uses coragg.io, ask to join it; otherwise, sign your diocese up.`}
+              </p>
+              {adminUrl && (
+                <a
+                  href={adminUrl}
+                  className="mt-4 inline-block text-[#eecd5c] hover:underline"
+                >
+                  {t`Join or sign up your diocese`}
+                </a>
+              )}
+            </div>
+          )}
           {magicLinkRecipient ? (
             <div className="text-center text-lg">
               <p className="mb-3 text-2xl font-bold">{t`Check your inbox`}</p>
@@ -139,6 +186,16 @@ export default function LoginView() {
                     ? t`email me a sign-in link instead`
                     : t`login with password`}
                 </button>
+                {isSsoEnabled && (
+                  <button
+                    type="button"
+                    onClick={signInWithSso}
+                    disabled={isPending}
+                    className="h-[3.125rem] w-full max-w-[20rem] rounded-full border border-[#eecd5c] text-base font-semibold text-[#eecd5c] hover:bg-[#eecd5c] hover:text-[#1d1912] disabled:opacity-60"
+                  >
+                    {t`Sign in with SSO`}
+                  </button>
+                )}
               </div>
             </form>
           )}

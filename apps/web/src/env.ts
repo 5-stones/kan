@@ -123,6 +123,8 @@ export const env = createEnv({
       )
       .optional(),
     NEXT_PUBLIC_DEFAULT_THEME: z.string().default("default"),
+    NEXT_PUBLIC_OIDC_LOGIN: z.string().optional(), // coraggio: "Sign in with SSO" (Keycloak)
+    NEXT_PUBLIC_CORAGGIO_ADMIN_URL: z.string().url().optional(), // coraggio: sign-up/join app
     NEXT_PUBLIC_WHITE_LABEL_HIDE_POWERED_BY: z
       .string()
       .transform((s) => (s === "" ? undefined : s))
@@ -153,6 +155,9 @@ export const env = createEnv({
     NEXT_PUBLIC_ALLOW_CREDENTIALS: process.env.NEXT_PUBLIC_ALLOW_CREDENTIALS,
     NEXT_PUBLIC_DISABLE_SIGN_UP: process.env.NEXT_PUBLIC_DISABLE_SIGN_UP,
     NEXT_PUBLIC_DEFAULT_THEME: process.env.NEXT_PUBLIC_DEFAULT_THEME,
+    NEXT_PUBLIC_OIDC_LOGIN: process.env.NEXT_PUBLIC_OIDC_LOGIN, // coraggio
+    NEXT_PUBLIC_CORAGGIO_ADMIN_URL:
+      process.env.NEXT_PUBLIC_CORAGGIO_ADMIN_URL, // coraggio
     NEXT_PUBLIC_USE_STANDALONE_OUTPUT:
       process.env.NEXT_PUBLIC_USE_STANDALONE_OUTPUT,
     NEXT_PUBLIC_WHITE_LABEL_HIDE_POWERED_BY:
