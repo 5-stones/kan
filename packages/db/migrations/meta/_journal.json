@@ -288,6 +288,13 @@
       "when": 1792604091395,
       "tag": "20261021173451_CoraggioEmails",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796251960400,
+      "tag": "20261202225240_CoraggioWorkspaceAccount",
+      "breakpoints": true
     }
   ]
 }

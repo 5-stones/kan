@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { dbClient } from "@kan/db/client";
+import type { CoraggioBillingStatus } from "@kan/db/schema";
 import {
   account,
   boards,
@@ -10,9 +11,11 @@ import {
   cardsToLabels,
   cardToWorkspaceMembers,
   coraggioUserSettings,
+  coraggioWorkspaceAccounts,
   labels,
   lists,
   notifications,
+  users,
   workspaceMembers,
   workspaces,
 } from "@kan/db/schema";
@@ -641,4 +644,120 @@ export const listTemplateBoards = async (db: dbClient) => {
       ),
     )
     .orderBy(asc(boards.name));
+};
+
+/* ------------------------------------------------- workspace accounts (provision API) */
+
+/** A workspace with its diocese account (organization, billing), by public ID. */
+export const getWorkspaceWithAccount = async (db: dbClient, publicId: string) => {
+  const [row] = await db
+    .select({
+      id: workspaces.id,
+      publicId: workspaces.publicId,
+      name: workspaces.name,
+      createdAt: workspaces.createdAt,
+      organization: coraggioWorkspaceAccounts.organization,
+      billingStatus: coraggioWorkspaceAccounts.billingStatus,
+      trialEndsAt: coraggioWorkspaceAccounts.trialEndsAt,
+      paidThrough: coraggioWorkspaceAccounts.paidThrough,
+    })
+    .from(workspaces)
+    .leftJoin(
+      coraggioWorkspaceAccounts,
+      eq(coraggioWorkspaceAccounts.workspaceId, workspaces.id),
+    )
+    .where(and(eq(workspaces.publicId, publicId), isNull(workspaces.deletedAt)))
+    .limit(1);
+  return row ?? null;
+};
+
+/** The workspace linked to a Keycloak organization (alias), if any. */
+export const getWorkspaceByOrganization = async (
+  db: dbClient,
+  organization: string,
+) => {
+  const [row] = await db
+    .select({ publicId: workspaces.publicId })
+    .from(coraggioWorkspaceAccounts)
+    .innerJoin(workspaces, eq(coraggioWorkspaceAccounts.workspaceId, workspaces.id))
+    .where(
+      and(
+        eq(coraggioWorkspaceAccounts.organization, organization),
+        isNull(workspaces.deletedAt),
+      ),
+    )
+    .limit(1);
+  return row ? getWorkspaceWithAccount(db, row.publicId) : null;
+};
+
+/** Billing fields for one workspace (no row: never restricted). */
+export const getWorkspaceBilling = async (db: dbClient, workspaceId: number) => {
+  const row = await db.query.coraggioWorkspaceAccounts.findFirst({
+    columns: { billingStatus: true, trialEndsAt: true, paidThrough: true },
+    where: eq(coraggioWorkspaceAccounts.workspaceId, workspaceId),
+  });
+  return row ?? null;
+};
+
+/** Creates or updates a workspace's account; only the given fields change. */
+export const upsertWorkspaceAccount = async (
+  db: dbClient,
+  workspaceId: number,
+  values: {
+    organization?: string | null;
+    billingStatus?: CoraggioBillingStatus | null;
+    trialEndsAt?: Date | null;
+    paidThrough?: Date | null;
+  },
+) => {
+  const [row] = await db
+    .insert(coraggioWorkspaceAccounts)
+    .values({ workspaceId, ...values })
+    .onConflictDoUpdate({
+      target: coraggioWorkspaceAccounts.workspaceId,
+      set: { ...values, updatedAt: new Date() },
+    })
+    .returning();
+  return row;
+};
+
+/** Current and invited members of a workspace, with names where they have an account. */
+export const getWorkspaceMembersForProvision = async (
+  db: dbClient,
+  workspaceId: number,
+) => {
+  return db
+    .select({
+      publicId: workspaceMembers.publicId,
+      email: workspaceMembers.email,
+      role: workspaceMembers.role,
+      status: workspaceMembers.status,
+      name: users.name,
+      createdAt: workspaceMembers.createdAt,
+    })
+    .from(workspaceMembers)
+    .leftJoin(users, eq(workspaceMembers.userId, users.id))
+    .where(
+      and(
+        eq(workspaceMembers.workspaceId, workspaceId),
+        isNull(workspaceMembers.deletedAt),
+      ),
+    )
+    .orderBy(asc(workspaceMembers.createdAt));
+};
+
+/** A workspace's (not deleted) member row for an email, case-insensitive. */
+export const getWorkspaceMemberByEmail = async (
+  db: dbClient,
+  workspaceId: number,
+  email: string,
+) => {
+  return db.query.workspaceMembers.findFirst({
+    columns: { id: true, publicId: true, email: true, role: true, status: true },
+    where: and(
+      eq(workspaceMembers.workspaceId, workspaceId),
+      sql`lower(${workspaceMembers.email}) = lower(${email})`,
+      isNull(workspaceMembers.deletedAt),
+    ),
+  });
 };

@@ -1,4 +1,5 @@
 import type { dbClient } from "@kan/db/client";
+import * as coraggioRepo from "@kan/db/repository/coraggio.repo";
 import * as memberRepo from "@kan/db/repository/member.repo";
 import * as permissionRepo from "@kan/db/repository/permission.repo";
 import * as userRepo from "@kan/db/repository/user.repo";
@@ -62,4 +63,51 @@ export async function inviteWorkspaceMember({
   }
 
   return invite;
+}
+
+/**
+ * Adds someone to a workspace without sending email (the provision API: the admin app
+ * emails them itself). Someone with a Kanbn account becomes an active member right away;
+ * anyone else gets a pending invitation that's accepted at their first single sign-on
+ * (`user.create.after`, verified email), which `NEXT_PUBLIC_DISABLE_SIGN_UP` lets through.
+ * Does nothing if the email is already a member or invited.
+ */
+export async function addWorkspaceMember({
+  db,
+  workspaceId,
+  email,
+  role,
+  addedBy,
+}: {
+  db: dbClient;
+  workspaceId: number;
+  email: string;
+  role: "admin" | "member";
+  addedBy: string;
+}) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await coraggioRepo.getWorkspaceMemberByEmail(
+    db,
+    workspaceId,
+    normalizedEmail,
+  );
+  if (existing) return { ...existing, created: false };
+
+  const [user, workspaceRole] = await Promise.all([
+    userRepo.getByEmail(db, normalizedEmail),
+    permissionRepo.getRoleByWorkspaceIdAndName(db, workspaceId, role),
+  ]);
+  const status = user ? ("active" as const) : ("invited" as const);
+  const member = await memberRepo.create(db, {
+    workspaceId,
+    email: normalizedEmail,
+    userId: user?.id ?? null,
+    createdBy: addedBy,
+    role,
+    roleId: workspaceRole?.id ?? null,
+    status,
+  });
+  if (!member) throw new Error(`Unable to add ${normalizedEmail}`);
+
+  return { ...member, email: normalizedEmail, role, status, created: true };
 }

@@ -19,6 +19,7 @@ import { api } from "~/utils/api";
 import { ThemeInjector } from "~/components/ThemeInjector";
 import { ChangePasswordFormConfirmation } from "~/views/settings/components/ChangePasswordConfirmation";
 import AppLogo from "~/views/coraggio/AppLogo"; // coraggio
+import BillingGate from "~/views/coraggio/BillingGate"; // coraggio
 import { useSyncDigestTimeZone } from "~/views/coraggio/useSyncDigestTimeZone"; // coraggio
 import Button from "./Button";
 import Modal from "./modal";
@@ -262,7 +263,8 @@ export default function Dashboard({
               id="dashboard-content"
               className="relative flex h-full min-h-0 w-full overflow-hidden bg-background dark:bg-backgroundDark"
             >
-              <div className="h-full w-full overflow-y-auto">{children}</div>
+              {/* coraggio: billing banner / "payment is due" block */}
+              <BillingGate>{children}</BillingGate>
 
               {/* Mobile Right Panel */}
               {hasMobileRightPanel && rightPanel && (
