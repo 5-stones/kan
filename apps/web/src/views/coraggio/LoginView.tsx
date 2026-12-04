@@ -10,6 +10,7 @@ import { authClient } from "@kan/auth/client";
 import { CORAGGIO_APP_NAME } from "@kan/shared";
 
 import { PageHead } from "~/components/PageHead";
+import { adminStartUrl } from "./adminApp";
 
 // Same Adobe Fonts kit as themes/coraggio.yaml: the login page has no
 // workspace, so the theme (and its font import) isn't injected here
@@ -35,6 +36,11 @@ export default function LoginView() {
   // (state_mismatch, please_restart_the_process) = an interrupted or repeated sign-in
   const ssoError = searchParams.get("error");
   const isNoAccess = ssoError === "unable_to_create_user";
+  // with the admin app, no access goes straight there (sign-up or join request)
+  const startUrl = adminStartUrl();
+  useEffect(() => {
+    if (isNoAccess && startUrl) window.location.assign(startUrl);
+  }, [isNoAccess, startUrl]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -121,7 +127,7 @@ export default function LoginView() {
               </p>
               {adminUrl && (
                 <a
-                  href={adminUrl}
+                  href={startUrl ?? adminUrl}
                   className="mt-4 inline-block text-[#eecd5c] hover:underline"
                 >
                   {t`Join or sign up your diocese`}

@@ -19,6 +19,7 @@ import { api } from "~/utils/api";
 import { ThemeInjector } from "~/components/ThemeInjector";
 import { ChangePasswordFormConfirmation } from "~/views/settings/components/ChangePasswordConfirmation";
 import AppLogo from "~/views/coraggio/AppLogo"; // coraggio
+import { adminStartUrl } from "~/views/coraggio/adminApp"; // coraggio
 import BillingGate from "~/views/coraggio/BillingGate"; // coraggio
 import { useSyncDigestTimeZone } from "~/views/coraggio/useSyncDigestTimeZone"; // coraggio
 import Button from "./Button";
@@ -155,7 +156,12 @@ export default function Dashboard({
 
   useEffect(() => {
     if (hasLoaded && availableWorkspaces.length === 0) {
-      if (env("NEXT_PUBLIC_KAN_ENV") === "cloud") {
+      // coraggio: no workspace yet (e.g. registered from the login page): the admin app's
+      // sign-up or join request, instead of creating a workspace here
+      const startUrl = adminStartUrl();
+      if (startUrl) {
+        window.location.assign(startUrl);
+      } else if (env("NEXT_PUBLIC_KAN_ENV") === "cloud") {
         router.push(
           `/onboarding/select-plan?returnUrl=${encodeURIComponent(window.location.pathname)}`,
         );
