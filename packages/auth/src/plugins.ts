@@ -12,6 +12,7 @@ import { createLogger } from "@kan/logger";
 import { generateUID } from "@kan/shared/utils";
 import { createStripeClient } from "@kan/stripe";
 
+import { inviteLinkUrl } from "./coraggio"; // coraggio
 import { socialProvidersPlugin } from "./providers";
 import { triggerWorkflow } from "./utils";
 
@@ -242,7 +243,8 @@ export function createPlugins(db: dbClient) {
                 : "Your coragg.io invitation",
               "JOIN_WORKSPACE",
               {
-                magicLoginUrl: url,
+                // coraggio: new users register through the admin app
+                magicLoginUrl: await inviteLinkUrl(db, email, url),
                 inviterName,
                 workspaceName,
               },
