@@ -252,7 +252,7 @@ export default function AdminView() {
             <section className={sectionClass}>
               <h2 className={headingClass}>{t`Dioceses`}</h2>
               <p className={helpClass}>
-                {t`"Apply Coraggio defaults" re-applies the VD role restrictions, adds any NSPV admins who aren't members yet, creates the archive board if it's missing and sets weeks to start on Sunday.`}
+                {t`"Apply Coraggio defaults" re-applies the VD role restrictions, adds any NSPV admins who aren't members yet, creates the archive board if it's missing, sets weeks to start on Sunday, adds missing built-in labels and replaces the boards' contact fields config with the built-in template's (contacts' values are kept).`}
               </p>
               <WorkspaceList />
             </section>

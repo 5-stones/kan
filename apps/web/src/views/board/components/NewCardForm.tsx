@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { format } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -16,6 +16,8 @@ import {
   getMainCustomFields,
   getCustomSections,
   getSidebarCustomFields,
+  LAST_CONTACTED_FIELD,
+  LAST_CONTACTED_SECTION,
 } from "@kan/shared";
 
 import type { WorkspaceMember } from "~/components/Editor";
@@ -36,6 +38,7 @@ import { formatMemberDisplayName, getAvatarUrl } from "~/utils/helpers";
 import { FieldRenderer } from "../../card/components/custom-fields/FieldRenderer";
 import { FieldHeader } from "../../card/components/custom-fields/FieldHeader";
 import { TimeseriesField } from "../../card/components/custom-fields/TimeseriesField";
+import { NewContactDateField } from "../../coraggio/NewContactDateField"; // coraggio
 import { useEditableLabel } from "../../coraggio/useEditableLabel"; // coraggio
 import { useHideNspvAdmins } from "../../coraggio/useHideNspvAdmins"; // coraggio
 
@@ -327,6 +330,36 @@ export function NewCardForm({
   const descriptionDisplayTitle = mainFieldsConfig.description?.title ?? t`Description`;
   const descriptionPlaceholder = mainFieldsConfig.description?.placeholder;
   const dueDateDisplayTitle = sidebarFieldsConfig.dueDate?.title ?? t`Due date`;
+
+  // coraggio: a "last contacted" date field becomes the date pill under the name,
+  // and the follow-up date moves into the fields as a calendar field
+  const lastContactedConfig = sidebarFieldsConfig[LAST_CONTACTED_FIELD];
+  const lastContactedTitle =
+    lastContactedConfig &&
+    "type" in lastContactedConfig &&
+    lastContactedConfig.type === "date"
+      ? (lastContactedConfig.title ?? LAST_CONTACTED_FIELD)
+      : null;
+  const lastContactedSection = customData[LAST_CONTACTED_SECTION] as
+    | Record<string, unknown>
+    | undefined;
+  const lastContactedValue = lastContactedSection?.[LAST_CONTACTED_FIELD];
+  const lastContactedDate =
+    typeof lastContactedValue === "string" && isValid(parseISO(lastContactedValue))
+      ? parseISO(lastContactedValue)
+      : null;
+  const setLastContacted = (date: Date | null) => {
+    const data = {
+      ...customData,
+      [LAST_CONTACTED_SECTION]: {
+        ...(lastContactedSection ?? {}),
+        [LAST_CONTACTED_FIELD]: date ? format(date, "yyyy-MM-dd") : null,
+      },
+    };
+    setValue("customData", data);
+    saveFormState({ ...formState, customData: data });
+  };
+  const pillDate = lastContactedTitle ? lastContactedDate : dueDate;
   const membersDisplayTitle = sidebarFieldsConfig.members?.title ?? t`Members`;
   const labelsDisplayTitle = sidebarFieldsConfig.labels?.title ?? t`Labels`;
 
@@ -480,10 +513,13 @@ export function NewCardForm({
               onClick={() => setIsDateSelectorOpen(!isDateSelectorOpen)}
               className="flex h-full w-full items-center rounded-[5px] border-[1px] border-light-600 bg-light-200 px-2 py-1 text-left text-xs text-light-800 hover:bg-light-300 dark:border-dark-600 dark:bg-dark-400 dark:text-dark-1000 dark:hover:bg-dark-500"
             >
-              {dueDate ? (
-                <span>{format(dueDate, "MMM d, yyyy")}</span>
+              {pillDate ? (
+                <span>
+                  {lastContactedTitle ? `${lastContactedTitle}: ` : "" /* coraggio */}
+                  {format(pillDate, "MMM d, yyyy")}
+                </span>
               ) : (
-                <>{dueDateDisplayTitle}</>
+                <>{lastContactedTitle ?? dueDateDisplayTitle}</>
               )}
             </button>
             {isDateSelectorOpen && (
@@ -502,9 +538,10 @@ export function NewCardForm({
                   }}
                 >
                   <DateSelector
-                    selectedDate={dueDate ?? undefined}
+                    selectedDate={pillDate ?? undefined}
                     onDateSelect={(date) => {
-                      setValue("dueDate", date ?? null);
+                      if (lastContactedTitle) setLastContacted(date ?? null); // coraggio
+                      else setValue("dueDate", date ?? null);
                       setIsDateSelectorOpen(false);
                     }}
                     weekStartsOn={workspace.weekStartDay}
@@ -535,6 +572,20 @@ export function NewCardForm({
         {config && (
           <div className="mt-4 flex flex-col gap-4">
             <NewCardCustomFields
+              // coraggio: follow-up date first, last contacted is the pill
+              leadingField={
+                lastContactedTitle ? (
+                  <NewContactDateField
+                    label={dueDateDisplayTitle}
+                    placeholder={t`Pick a date`}
+                    value={dueDate}
+                    onChange={(date) => setValue("dueDate", date)}
+                  />
+                ) : undefined
+              }
+              hiddenSidebarKeys={
+                lastContactedTitle ? [LAST_CONTACTED_FIELD] : undefined
+              }
               isTemplate={isTemplate}
               boardPublicId={boardPublicId}
               config={config}
@@ -729,9 +780,13 @@ interface NewCardCustomFieldsProps {
   customData: Record<string, unknown> | null;
   onChange: (data: Record<string, unknown>) => void;
   workspaceMembers: WorkspaceMember[];
+  leadingField?: React.ReactNode; // coraggio
+  hiddenSidebarKeys?: string[]; // coraggio
 }
 
 function NewCardCustomFields({
+  leadingField,
+  hiddenSidebarKeys,
   isTemplate,
   boardPublicId,
   config,
@@ -741,7 +796,9 @@ function NewCardCustomFields({
 }: NewCardCustomFieldsProps) {
   const mainFields = getMainCustomFields(config);
   const sections = getCustomSections(config);
-  const sidebarCustom = getSidebarCustomFields(config);
+  const sidebarCustom = getSidebarCustomFields(config).filter(
+    ({ key }) => !hiddenSidebarKeys?.includes(key), // coraggio
+  );
 
   const handleFieldChange = (
     sectionKey: string,
@@ -768,6 +825,7 @@ function NewCardCustomFields({
 
   return (
     <div className="flex flex-col gap-4 border-t border-light-200 pt-4 dark:border-dark-300">
+      {leadingField /* coraggio */}
       {/* Sidebar custom fields */}
       {sidebarCustom.map(({ key, field }) => (
         <NewCardField

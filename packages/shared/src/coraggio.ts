@@ -49,6 +49,16 @@ export const CORAGGIO_ARCHIVE_BOARD_SLUG = "archive";
 export const FOLLOW_UP_TASK_SECTION = "sidebar";
 export const FOLLOW_UP_TASK_FIELD = "followUpTask";
 
+/** Last contacted date (yyyy-MM-dd): shown on board cards, sorted by, and a pill in the new contact form. */
+export const LAST_CONTACTED_SECTION = "sidebar";
+export const LAST_CONTACTED_FIELD = "lastContacted";
+
+/** Date of birth (yyyy-MM-dd), which drives the automatic "minor" label. */
+export const DOB_SECTION = "personal";
+export const DOB_FIELD = "dob";
+export const MINOR_LABEL_NAME = "minor";
+export const MINOR_AGE = 18;
+
 export function getFollowUpTask(customData: CustomData): string {
   const value = getCustomDataValue(
     customData,

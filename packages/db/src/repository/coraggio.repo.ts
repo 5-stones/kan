@@ -435,7 +435,7 @@ export const importContacts = async (
   },
 ) => {
   const { contacts } = args;
-  if (contacts.length === 0) return 0;
+  if (contacts.length === 0) return [];
 
   return db.transaction(async (tx) => {
     const [counter] = await tx
@@ -505,7 +505,7 @@ export const importContacts = async (
       })),
     );
 
-    return inserted.length;
+    return cardIds;
   });
 };
 
@@ -624,6 +624,113 @@ export const addMissingBoardLabels = async (
     })),
   );
   return missing.length;
+};
+
+/* ------------------------------------------------------------ minor label */
+
+const DOB_SQL = sql<string | null>`${cards.customData} -> 'personal' ->> 'dob'`;
+
+/** Date of birth and board of each (not deleted) card, for the automatic "minor" label. */
+export const getCardsDobAndBoard = async (db: dbClient, cardIds: number[]) => {
+  if (cardIds.length === 0) return [];
+  return db
+    .select({ cardId: cards.id, boardId: lists.boardId, dob: DOB_SQL })
+    .from(cards)
+    .innerJoin(lists, eq(cards.listId, lists.id))
+    .where(and(inArray(cards.id, cardIds), isNull(cards.deletedAt)));
+};
+
+/** Id of the board's (not deleted) label with this name, ignoring case. */
+export const getBoardLabelIdByName = async (
+  db: dbClient,
+  boardId: number,
+  name: string,
+) => {
+  const [label] = await db
+    .select({ id: labels.id })
+    .from(labels)
+    .where(
+      and(
+        eq(labels.boardId, boardId),
+        isNull(labels.deletedAt),
+        sql`lower(${labels.name}) = ${name.toLowerCase()}`,
+      ),
+    )
+    .orderBy(asc(labels.id))
+    .limit(1);
+  return label?.id ?? null;
+};
+
+export const linkCardLabel = async (db: dbClient, cardId: number, labelId: number) => {
+  await db.insert(cardsToLabels).values({ cardId, labelId }).onConflictDoNothing();
+};
+
+/** Unlinks every label with this name (ignoring case) from the card. */
+export const unlinkCardLabelsByName = async (
+  db: dbClient,
+  cardId: number,
+  name: string,
+) => {
+  await db.delete(cardsToLabels).where(
+    and(
+      eq(cardsToLabels.cardId, cardId),
+      inArray(
+        cardsToLabels.labelId,
+        db
+          .select({ id: labels.id })
+          .from(labels)
+          .where(sql`lower(${labels.name}) = ${name.toLowerCase()}`),
+      ),
+    ),
+  );
+};
+
+/**
+ * Unlinks the label with this name (ignoring case) from every card whose date
+ * of birth (`personal.dob`, YYYY-MM-DD) is on or before `bornOnOrBefore`: the
+ * daily "turned 18" sweep. Returns how many cards lost the label.
+ */
+export const unlinkLabelFromCardsBornOnOrBefore = async (
+  db: dbClient,
+  name: string,
+  bornOnOrBefore: string,
+) => {
+  const removed = await db
+    .delete(cardsToLabels)
+    .where(
+      and(
+        inArray(
+          cardsToLabels.labelId,
+          db
+            .select({ id: labels.id })
+            .from(labels)
+            .where(sql`lower(${labels.name}) = ${name.toLowerCase()}`),
+        ),
+        inArray(
+          cardsToLabels.cardId,
+          db
+            .select({ id: cards.id })
+            .from(cards)
+            .where(
+              and(
+                sql`${DOB_SQL} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`,
+                sql`${DOB_SQL} <= ${bornOnOrBefore}`,
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ cardId: cardsToLabels.cardId });
+  return removed.length;
+};
+
+/** Replaces the contact fields config (YAML) of a board. */
+export const setBoardCustomFieldsConfig = async (
+  db: dbClient,
+  boardId: number,
+  customFieldsConfig: string,
+) => {
+  await db.update(boards).set({ customFieldsConfig }).where(eq(boards.id, boardId));
 };
 
 /* ------------------------------------------------------------------- admin */

@@ -267,7 +267,7 @@ describe("validateContactImport", () => {
           Labels: "nspv lead",
           Starred: "Yes",
           Notes: "Hi <there>\n\nSecond",
-          "Contact Information: Phone Number": "555-1234",
+          "Contact Information: Phone Number": "(555) 555-1234",
         }),
         row({}),
         row({ Name: "Ann Lee" }),
@@ -287,7 +287,7 @@ describe("validateContactImport", () => {
         customData: {
           sidebar: { followUpTask: "Call" },
           meta: { starred: true },
-          contact: { phone: "555-1234" },
+          contact: { phone: "(555) 555-1234" },
         },
       },
       {

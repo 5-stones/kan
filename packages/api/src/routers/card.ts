@@ -24,6 +24,7 @@ import {
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import { mergeActivities } from "../utils/activities";
 import { sendAssignmentEmails } from "../utils/coraggio/assignment"; // coraggio
+import { trySyncMinorLabel } from "../utils/coraggio/minorLabel"; // coraggio
 import { sendMentionEmails } from "../utils/notifications";
 import {
   assertCanDelete,
@@ -196,6 +197,9 @@ export const cardRouter = createTRPCRouter({
           console.error("Failed to send mention emails:", error);
         });
       }
+
+      // coraggio: "minor" label from the date of birth
+      if (input.customData) await trySyncMinorLabel(ctx.db, [newCardId], userId);
 
       // Fire webhooks (non-blocking)
       sendWebhooksForWorkspace(
@@ -1084,6 +1088,11 @@ export const cardRouter = createTRPCRouter({
 
       if (activities.length > 0) {
         await cardActivityRepo.bulkCreate(ctx.db, activities);
+      }
+
+      // coraggio: "minor" label from the date of birth
+      if (input.customData !== undefined) {
+        await trySyncMinorLabel(ctx.db, [existingCard.id], userId);
       }
 
       // Build changes object for webhook

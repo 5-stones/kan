@@ -23,6 +23,7 @@ import type { CustomFieldsConfig } from "@kan/shared";
 
 import { createTRPCRouter, protectedProcedure } from "../../trpc";
 import { splitMainAndArchiveBoards } from "../../utils/coraggio/boards";
+import { trySyncMinorLabel } from "../../utils/coraggio/minorLabel";
 import {
   getReminderTimeZone,
   isValidTimeZone,
@@ -329,7 +330,7 @@ export const coraggioContactsRouter = createTRPCRouter({
       const timeZone = isValidTimeZone(input.timeZone)
         ? input.timeZone
         : getReminderTimeZone();
-      const imported = await coraggioRepo.importContacts(ctx.db, {
+      const cardIds = await coraggioRepo.importContacts(ctx.db, {
         workspaceId: target.workspaceId,
         userId,
         contacts: contacts.map(({ row: _row, dueDate, ...contact }) => ({
@@ -338,7 +339,9 @@ export const coraggioContactsRouter = createTRPCRouter({
         })),
       });
 
-      return { imported, errorCount: 0, errors: [], ignoredColumns };
+      await trySyncMinorLabel(ctx.db, cardIds, userId);
+
+      return { imported: cardIds.length, errorCount: 0, errors: [], ignoredColumns };
     }),
 });
 

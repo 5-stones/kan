@@ -1,8 +1,10 @@
 // Coraggio: follow-up digest and overdue emails, triggered hourly by a scheduler (k8s CronJob).
+// Also removes the "minor" label from contacts who turned 18.
 import { timingSafeEqual } from "crypto";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { env } from "next-runtime-env";
 
+import { removeAgedOutMinorLabels } from "@kan/api/coraggio/minorLabel";
 import { sendFollowUpReminders } from "@kan/api/coraggio/reminders";
 import { withApiLogging } from "@kan/api/utils/apiLogging";
 import { createDrizzleClient } from "@kan/db/client";
@@ -33,6 +35,8 @@ export default withApiLogging(
       baseUrl: env("NEXT_PUBLIC_BASE_URL") ?? "",
     });
 
-    return res.status(200).json(stats);
+    const minorLabelsRemoved = await removeAgedOutMinorLabels(db);
+
+    return res.status(200).json({ ...stats, minorLabelsRemoved });
   },
 );

@@ -268,6 +268,34 @@ export function getMainCustomFields(
 export const DEFAULT_DATE_DISPLAY_FORMAT = "MMM d, yyyy";
 export const DEFAULT_DATETIME_DISPLAY_FORMAT = "MMM d, yyyy HH:mm";
 
+// ─── Validation ───────────────────────────────────────────────────────────────
+
+export const MIN_PHONE_DIGITS = 10;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Why a typed value isn't valid for the field, or null when it is (or is blank).
+ * Phone numbers (`tel`) need at least 10 digits; emails need the `name@domain.tld` shape.
+ */
+export function validateFieldValue(
+  field: Pick<CustomFieldDef, "type">,
+  text: string,
+): string | null {
+  const value = text.trim();
+  if (!value) return null;
+
+  if (field.type === "tel") {
+    const digits = value.replace(/\D/g, "").length;
+    return digits >= MIN_PHONE_DIGITS
+      ? null
+      : `Enter a phone number with at least ${MIN_PHONE_DIGITS} digits`;
+  }
+  if (field.type === "email") {
+    return EMAIL_PATTERN.test(value) ? null : "Enter a valid email address";
+  }
+  return null;
+}
+
 /**
  * Human-readable text for a field value, e.g. for board cards.
  * Dates use the field's `format` (date-fns pattern) or the defaults above.

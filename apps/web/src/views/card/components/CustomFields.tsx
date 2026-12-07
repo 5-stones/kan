@@ -41,6 +41,8 @@ export function CustomFields({
   const updateCard = api.card.update.useMutation({
     onSettled: () => {
       void utils.card.byId.invalidate({ cardPublicId });
+      // coraggio: the server may add/remove the "minor" label (date of birth)
+      void utils.board.byId.invalidate();
     },
   });
 

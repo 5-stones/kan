@@ -135,6 +135,29 @@ async function ensureTemplateLabels(
   }
 }
 
+/**
+ * Replaces the main and archive boards' contact fields config with the built-in
+ * template's, so config changes (new fields, order, validation) reach existing
+ * dioceses. Contacts' values are kept.
+ */
+async function ensureTemplateFieldsConfig(db: dbClient, workspaceId: number) {
+  const template = loadBuiltInBoardTemplate();
+  if (!template?.customFieldsConfig) return;
+
+  const { main, archive } = splitMainAndArchiveBoards(
+    await coraggioRepo.getWorkspaceBoardsWithLists(db, workspaceId),
+  );
+  for (const board of [main, archive]) {
+    if (board) {
+      await coraggioRepo.setBoardCustomFieldsConfig(
+        db,
+        board.id,
+        template.customFieldsConfig,
+      );
+    }
+  }
+}
+
 /** Snapshot to clone for a new diocese board: a template board, or the built-in template. */
 async function resolveTemplate(
   db: dbClient,
@@ -211,7 +234,8 @@ export const coraggioAdminRouter = createTRPCRouter({
 
   /**
    * Re-applies Coraggio defaults: VD role restrictions, NSPV admin membership,
-   * the archive board and the Sunday week start.
+   * the archive board, the Sunday week start, missing template labels and the
+   * template's contact fields config.
    */
   applyDefaults: coraggioAdminProcedure
     .input(z.object({ workspacePublicId: z.string().min(12) }))
@@ -226,6 +250,7 @@ export const coraggioAdminRouter = createTRPCRouter({
       await addNspvAdmins(ctx.db, workspace.id, ctx.user!.id);
       await ensureArchiveBoard(ctx.db, workspace.id, ctx.user!.id);
       await ensureTemplateLabels(ctx.db, workspace.id, ctx.user!.id);
+      await ensureTemplateFieldsConfig(ctx.db, workspace.id);
       // weeks start on Sunday (the setting is hidden from VDs)
       await workspaceRepo.update(ctx.db, workspace.publicId, { weekStartDay: 0 });
       return { success: true };

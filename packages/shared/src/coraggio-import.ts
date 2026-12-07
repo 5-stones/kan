@@ -3,6 +3,7 @@ import { format, isValid, parse, parseISO } from "date-fns";
 
 import type { CsvCustomColumn } from "./coraggio";
 import type { CustomFieldDef, CustomFieldsConfig } from "./custom-fields";
+import { validateFieldValue } from "./custom-fields";
 import {
   FOLLOW_UP_TASK_FIELD,
   FOLLOW_UP_TASK_SECTION,
@@ -302,6 +303,12 @@ export function parseCustomFieldValue(
       return { value: number };
     }
 
+    case "tel":
+    case "email": {
+      const error = validateFieldValue(field, text);
+      return error ? { error: `"${text}": ${error.charAt(0).toLowerCase()}${error.slice(1)}` } : { value: text };
+    }
+
     default:
       return { value: text };
   }
@@ -360,6 +367,10 @@ function describeField(field: CustomFieldDef): { format: string; allowed?: strin
       return { format: `Number from ${field.min ?? "…"} to ${field.max ?? "…"}` };
     case "number":
       return { format: "Number" };
+    case "tel":
+      return { format: "Phone number with at least 10 digits" };
+    case "email":
+      return { format: "Email address" };
     default:
       return { format: "Text" };
   }
