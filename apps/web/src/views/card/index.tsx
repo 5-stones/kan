@@ -550,9 +550,9 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                   </p>
                 )}
               </div>
-              {/* coraggio: on phones the right panel sits below the name */}
+              {/* coraggio: below 1024px (phones, tablets) the right panel sits below the name */}
               {card && (
-                <div className="card-detail-inline-panel md:hidden">
+                <div className="card-detail-inline-panel lg:hidden">
                   <CardRightPanel isTemplate={isTemplate} inline />
                 </div>
               )}
@@ -628,7 +628,7 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                     </>
                   )}
                   {/* coraggio: activity lives in the right panel (CardRightPanel), at the bottom on phones */}
-                  <div className="card-detail-inline-activity mt-10 md:hidden">
+                  <div className="card-detail-inline-activity mt-10 lg:hidden">
                     <CardActivity cardPublicId={cardId} />
                   </div>
                 </>

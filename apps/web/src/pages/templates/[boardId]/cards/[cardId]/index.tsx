@@ -13,6 +13,11 @@ const CardPage: NextPageWithLayout = () => {
 };
 
 CardPage.getLayout = (page) =>
-  getDashboardLayout(page, <CardRightPanel isTemplate />, true);
+  getDashboardLayout(page, (
+    // coraggio: side panel from 1024px; narrower screens show it inline below the name
+    <div className="card-detail-side-panel hidden h-full lg:block">
+      <CardRightPanel isTemplate />
+    </div>
+  ), true);
 
 export default CardPage;
