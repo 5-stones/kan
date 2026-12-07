@@ -139,7 +139,12 @@ export const coraggioContactsRouter = createTRPCRouter({
         newListId: target.list.id,
         newIndex: undefined,
       });
-      await coraggioRepo.relinkCardLabelsToBoard(ctx.db, card.id, target.boardId);
+      await coraggioRepo.relinkCardLabelsToBoard(
+        ctx.db,
+        card.id,
+        target.boardId,
+        userId,
+      );
       await cardActivityRepo.bulkCreate(ctx.db, [
         {
           type: "card.updated.list",

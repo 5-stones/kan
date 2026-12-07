@@ -6,6 +6,7 @@ import * as cardRepo from "@kan/db/repository/card.repo";
 import * as labelRepo from "@kan/db/repository/label.repo";
 
 import { createTRPCRouter, protectedProcedure } from "../trpc";
+import { assertCanManageLabel } from "../utils/coraggio/labels"; // coraggio
 import { assertPermission } from "../utils/permissions";
 
 const labelSchema = z.object({
@@ -101,7 +102,10 @@ export const labelRouter = createTRPCRouter({
           message: `Board with public ID ${input.boardPublicId} not found`,
           code: "NOT_FOUND",
         });
-      await assertPermission(ctx.db, userId, board.workspaceId, "board:edit");
+      // coraggio: VDs (card:edit) may create custom labels, not built-in names
+      await assertCanManageLabel(ctx.db, userId, board.workspaceId, {
+        newName: input.name,
+      });
 
       const result = await labelRepo.create(ctx.db, {
         name: input.name,
@@ -160,7 +164,11 @@ export const labelRouter = createTRPCRouter({
           message: `Label with public ID ${input.labelPublicId} not found`,
           code: "NOT_FOUND",
         });
-      await assertPermission(ctx.db, userId, label.workspaceId, "board:edit");
+      // coraggio: VDs (card:edit) may edit custom labels, not built-in ones
+      await assertCanManageLabel(ctx.db, userId, label.workspaceId, {
+        labelPublicId: input.labelPublicId,
+        newName: input.name,
+      });
 
       const result = await labelRepo.update(ctx.db, input);
 
@@ -208,7 +216,10 @@ export const labelRouter = createTRPCRouter({
           message: `Label with public ID ${input.labelPublicId} not found`,
           code: "NOT_FOUND",
         });
-      await assertPermission(ctx.db, userId, label.workspaceId, "board:edit");
+      // coraggio: VDs (card:edit) may delete custom labels, not built-in ones
+      await assertCanManageLabel(ctx.db, userId, label.workspaceId, {
+        labelPublicId: input.labelPublicId,
+      });
 
       await cardRepo.hardDeleteAllCardLabelRelationships(ctx.db, label.id);
 

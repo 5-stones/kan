@@ -110,6 +110,31 @@ async function ensureArchiveBoard(
   });
 }
 
+/**
+ * Adds the built-in template's labels that the main and archive boards are
+ * missing (by name, ignoring case), e.g. a label added to the template after
+ * the diocese was onboarded. Existing labels are left alone.
+ */
+async function ensureTemplateLabels(
+  db: dbClient,
+  workspaceId: number,
+  userId: string,
+) {
+  const template = loadBuiltInBoardTemplate();
+  if (!template || template.labels.length === 0) return;
+
+  const { main, archive } = splitMainAndArchiveBoards(
+    await coraggioRepo.getWorkspaceBoardsWithLists(db, workspaceId),
+  );
+  const wanted = template.labels.map((label) => ({
+    name: label.name,
+    colourCode: label.colour,
+  }));
+  for (const board of [main, archive]) {
+    if (board) await coraggioRepo.addMissingBoardLabels(db, board.id, wanted, userId);
+  }
+}
+
 /** Snapshot to clone for a new diocese board: a template board, or the built-in template. */
 async function resolveTemplate(
   db: dbClient,
@@ -200,6 +225,7 @@ export const coraggioAdminRouter = createTRPCRouter({
       await applyVdRolePermissions(ctx.db, workspace.id);
       await addNspvAdmins(ctx.db, workspace.id, ctx.user!.id);
       await ensureArchiveBoard(ctx.db, workspace.id, ctx.user!.id);
+      await ensureTemplateLabels(ctx.db, workspace.id, ctx.user!.id);
       // weeks start on Sunday (the setting is hidden from VDs)
       await workspaceRepo.update(ctx.db, workspace.publicId, { weekStartDay: 0 });
       return { success: true };

@@ -29,6 +29,7 @@ interface CheckboxDropdownProps {
     item: { key: string; value: string },
   ) => void;
   handleEdit?: (key: string) => void;
+  canEditItem?: (item: { key: string; value: string }) => boolean; // coraggio: hide edit per item
   handleCreate?: () => void;
   asChild?: boolean;
   disabled?: boolean;
@@ -43,6 +44,7 @@ export default function CheckboxDropdown({
   position = "left",
   handleSelect,
   handleEdit,
+  canEditItem, // coraggio
   handleCreate,
   asChild = true,
   disabled = false,
@@ -87,7 +89,7 @@ export default function CheckboxDropdown({
               >
                 {item.value}
               </label>
-              {handleEdit && (
+              {handleEdit && (canEditItem?.(item) ?? true) && ( // coraggio: canEditItem
                 <button
                   type="button"
                   className="invisible ml-auto group-hover:visible"

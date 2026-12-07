@@ -10,6 +10,7 @@ import Button from "~/components/Button";
 import Input from "~/components/Input";
 import Toggle from "~/components/Toggle";
 import { useModal } from "~/providers/modal";
+import { usePopup } from "~/providers/popup"; // coraggio
 import { api } from "~/utils/api";
 
 interface LabelFormInput {
@@ -33,6 +34,14 @@ export function LabelForm({
   isEdit?: boolean;
 }) {
   const { closeModal, entityId, openModal, setModalState } = useModal();
+  // coraggio: say why a save failed (e.g. a VD renaming a built-in label)
+  const { showPopup } = usePopup();
+  const showSaveError = (error: { message: string }) =>
+    showPopup({
+      header: t`Unable to save label`,
+      message: error.message,
+      icon: "error",
+    });
 
   const label = api.label.byPublicId.useQuery(
     {
@@ -78,6 +87,7 @@ export function LabelForm({
         console.error(e);
       }
     },
+    onError: showSaveError, // coraggio
   });
 
   const updateLabel = api.label.update.useMutation({
@@ -85,6 +95,7 @@ export function LabelForm({
       refetch();
       closeModal();
     },
+    onError: showSaveError, // coraggio
   });
 
   const onSubmit = (values: LabelFormInput) => {

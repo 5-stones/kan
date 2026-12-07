@@ -537,16 +537,18 @@ export const getWorkspaceBoardsWithLists = (db: dbClient, workspaceId: number) =
 
 /**
  * Points a card's labels at the same-named labels of another board (labels are
- * per board), dropping any the target board doesn't have.
+ * per board). Labels the target board doesn't have yet (custom labels) are
+ * created there with the same name and colour.
  */
 export const relinkCardLabelsToBoard = async (
   db: dbClient,
   cardId: number,
   boardId: number,
+  userId: string,
 ) => {
   await db.transaction(async (tx) => {
     const current = await tx
-      .select({ name: labels.name })
+      .select({ name: labels.name, colourCode: labels.colourCode })
       .from(cardsToLabels)
       .innerJoin(labels, eq(cardsToLabels.labelId, labels.id))
       .where(eq(cardsToLabels.cardId, cardId));
@@ -559,6 +561,23 @@ export const relinkCardLabelsToBoard = async (
     const idByName = new Map(
       targets.map((label) => [label.name.toLowerCase(), label.id]),
     );
+
+    for (const label of current) {
+      const key = label.name.toLowerCase();
+      if (idByName.has(key)) continue;
+      const [created] = await tx
+        .insert(labels)
+        .values({
+          publicId: generateUID(),
+          name: label.name,
+          colourCode: label.colourCode,
+          createdBy: userId,
+          boardId,
+        })
+        .returning({ id: labels.id });
+      if (created) idByName.set(key, created.id);
+    }
+
     const labelIds = [
       ...new Set(
         current
@@ -574,6 +593,37 @@ export const relinkCardLabelsToBoard = async (
         .values(labelIds.map((labelId) => ({ cardId, labelId })));
     }
   });
+};
+
+/**
+ * Adds the given labels to a board when it has no label of that name yet
+ * (ignoring case). Existing labels are left alone. Returns how many were added.
+ */
+export const addMissingBoardLabels = async (
+  db: dbClient,
+  boardId: number,
+  wanted: { name: string; colourCode: string | null }[],
+  userId: string,
+) => {
+  const existing = await db
+    .select({ name: labels.name })
+    .from(labels)
+    .where(and(eq(labels.boardId, boardId), isNull(labels.deletedAt)));
+  const names = new Set(existing.map((label) => label.name.toLowerCase()));
+
+  const missing = wanted.filter((label) => !names.has(label.name.toLowerCase()));
+  if (missing.length === 0) return 0;
+
+  await db.insert(labels).values(
+    missing.map((label) => ({
+      publicId: generateUID(),
+      name: label.name,
+      colourCode: label.colourCode,
+      createdBy: userId,
+      boardId,
+    })),
+  );
+  return missing.length;
 };
 
 /* ------------------------------------------------------------------- admin */

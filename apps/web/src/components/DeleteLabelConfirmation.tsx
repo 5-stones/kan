@@ -20,10 +20,14 @@ export function DeleteLabelConfirmation({
       refetch();
       closeModals(2);
     },
-    onError: () =>
+    onError: (error) =>
       showPopup({
         header: t`Error deleting label`,
-        message: t`Please try again later, or contact customer support.`,
+        // coraggio: show why (e.g. built-in labels can't be deleted)
+        message:
+          error.data?.code === "FORBIDDEN"
+            ? error.message
+            : t`Please try again later, or contact customer support.`,
         icon: "error",
       }),
   });

@@ -36,6 +36,7 @@ import { formatMemberDisplayName, getAvatarUrl } from "~/utils/helpers";
 import { FieldRenderer } from "../../card/components/custom-fields/FieldRenderer";
 import { FieldHeader } from "../../card/components/custom-fields/FieldHeader";
 import { TimeseriesField } from "../../card/components/custom-fields/TimeseriesField";
+import { useEditableLabel } from "../../coraggio/useEditableLabel"; // coraggio
 import { useHideNspvAdmins } from "../../coraggio/useHideNspvAdmins"; // coraggio
 
 type NewCardFormInput = NewCardInput & {
@@ -69,6 +70,7 @@ export function NewCardForm({
   const { workspace } = useWorkspace();
   const hideNspvAdmins = useHideNspvAdmins(); // coraggio
   const { closeModal, openModal, modalStates, clearModalState } = useModal();
+  const isEditableLabel = useEditableLabel(); // coraggio
 
   const utils = api.useUtils();
 
@@ -424,6 +426,7 @@ export function NewCardForm({
               handleEdit={(labelPublicId) =>
                 openModal("EDIT_LABEL", labelPublicId)
               }
+              canEditItem={(item) => isEditableLabel(item.value)} // coraggio: built-in labels
               handleCreate={() => openModal("NEW_LABEL")}
               createNewItemLabel={t`Create new label`}
             >

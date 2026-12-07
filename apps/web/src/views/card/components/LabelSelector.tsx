@@ -7,6 +7,7 @@ import { useModal } from "~/providers/modal";
 import { usePopup } from "~/providers/popup";
 import { api } from "~/utils/api";
 import { invalidateCard } from "~/utils/cardInvalidation";
+import { useEditableLabel } from "~/views/coraggio/useEditableLabel"; // coraggio
 
 interface LabelSelectorProps {
   cardPublicId: string;
@@ -32,6 +33,7 @@ export default function LabelSelector({
   const utils = api.useUtils();
   const { openModal } = useModal();
   const { showPopup } = usePopup();
+  const isEditableLabel = useEditableLabel(); // coraggio
 
   const addOrRemoveLabel = api.card.addOrRemoveLabel.useMutation({
     onMutate: async (update) => {
@@ -100,6 +102,7 @@ export default function LabelSelector({
             addOrRemoveLabel.mutate({ cardPublicId, labelPublicId: label.key });
           }}
           handleEdit={disabled ? undefined : (labelPublicId) => openModal("EDIT_LABEL", labelPublicId)}
+          canEditItem={(item) => isEditableLabel(item.value)} // coraggio: built-in labels
           handleCreate={disabled ? undefined : () => openModal("NEW_LABEL")}
           createNewItemLabel={t`Create new label`}
           disabled={disabled}
