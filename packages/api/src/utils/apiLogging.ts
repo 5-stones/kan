@@ -3,6 +3,8 @@ import type { NextApiRequest, NextApiResponse } from "next";
 
 import { createLogger } from "@kan/logger";
 
+import { redactLogInput } from "./coraggio/logRedaction"; // coraggio
+
 import { createNextApiContext } from "../trpc";
 
 const log = createLogger("api");
@@ -63,7 +65,7 @@ export function withApiLogging(
       duration,
       userId,
       ...(isCloud && email && { email }),
-      ...(Object.keys(input).length > 0 && { input }),
+      ...(Object.keys(input).length > 0 && { input: redactLogInput(input) }), // coraggio
       status: statusCode,
       ...(handlerError instanceof Error && {
         error: handlerError.message,

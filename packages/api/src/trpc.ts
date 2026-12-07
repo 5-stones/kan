@@ -12,6 +12,8 @@ import { initAuth } from "@kan/auth/server";
 import { createDrizzleClient } from "@kan/db/client";
 import { createLogger } from "@kan/logger";
 
+import { redactLogInput } from "./utils/coraggio/logRedaction"; // coraggio
+
 const log = createLogger("api");
 
 const TRPC_STATUS_MAP: Partial<Record<TRPCError["code"], number>> = {
@@ -187,7 +189,7 @@ const loggingMiddleware = t.middleware(async ({ path, type, next, ctx, getRawInp
     duration,
     userId: user?.id,
     ...(isCloud && { email: user?.email }),
-    input,
+    input: redactLogInput(input), // coraggio: no contact data in the logs
   };
 
   const label = transport === "rest" ? "REST" : "tRPC";
