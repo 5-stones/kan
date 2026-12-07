@@ -3,7 +3,9 @@ import * as coraggioRepo from "@kan/db/repository/coraggio.repo";
 import * as notificationRepo from "@kan/db/repository/notification.repo";
 import { sendEmail } from "@kan/email";
 import { createLogger } from "@kan/logger";
-import { getContactParish, getFollowUpTask } from "@kan/shared";
+import { getFollowUpTask } from "@kan/shared";
+
+import { createEmailParish } from "./sensitive";
 
 const log = createLogger("coraggio-reminders");
 
@@ -160,6 +162,10 @@ export async function sendFollowUpReminders({
     failed: 0,
   };
   const cardUrl = (row: Candidate) => `${baseUrl}/cards/${row.cardPublicId}`;
+  // sensitive (encrypted) parish only for recipients who may see it
+  const emailParish = createEmailParish(db);
+  const parishFor = (row: Candidate) =>
+    emailParish({ id: row.userId, email: row.email }, row.workspaceId, row.customData);
 
   for (const [userId, cards] of dueByUser) {
     const first = cards[0]!;
@@ -177,13 +183,13 @@ export async function sendFollowUpReminders({
         {
           recipientName: first.userName?.trim() ?? "",
           listUrl,
-          contacts: cards.map((card) => ({
+          contacts: await Promise.all(cards.map(async (card) => ({
             name: card.cardTitle,
-            parish: getContactParish(card.customData),
+            parish: await parishFor(card),
             task: getFollowUpTask(card.customData),
             followUpDate: formatLongDate(card.dueOn),
             cardUrl: cardUrl(card),
-          })),
+          }))),
         },
       );
 
@@ -211,7 +217,7 @@ export async function sendFollowUpReminders({
         "CORAGGIO_FOLLOW_UP_OVERDUE",
         {
           contactName: row.cardTitle,
-          parish: getContactParish(row.customData),
+          parish: await parishFor(row),
           task: getFollowUpTask(row.customData),
           followUpDate: formatLongDate(row.dueOn),
           daysOverdue: row.daysOverdue,

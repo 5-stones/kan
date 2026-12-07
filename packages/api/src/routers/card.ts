@@ -25,6 +25,17 @@ import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import { mergeActivities } from "../utils/activities";
 import { sendAssignmentEmails } from "../utils/coraggio/assignment"; // coraggio
 import { trySyncMinorLabel } from "../utils/coraggio/minorLabel"; // coraggio
+import { // coraggio
+  canViewSensitive,
+  openStoredDescription,
+  prepareCardWrite,
+  presentCard,
+  sealForStorage,
+  sensitiveFieldValues,
+  sensitivePathsFor,
+} from "../utils/coraggio/sensitive";
+import { keepProtected } from "../utils/coraggio/sensitiveData"; // coraggio
+import * as coraggioRepo from "@kan/db/repository/coraggio.repo"; // coraggio
 import { sendMentionEmails } from "../utils/notifications";
 import {
   assertCanDelete,
@@ -83,15 +94,33 @@ export const cardRouter = createTRPCRouter({
 
       await assertPermission(ctx.db, userId, list.workspaceId, "card:create");
 
+      // coraggio: sensitive data is stored encrypted; users who may not see it can't set it
+      const sensitivePaths = sensitivePathsFor(
+        await coraggioRepo.getListBoardFieldsConfig(ctx.db, list.id),
+      );
+      const canViewSensitiveData = await canViewSensitive(ctx.db, ctx.user, list.workspaceId);
+      const allowedInput = canViewSensitiveData
+        ? { customData: input.customData ?? null, description: input.description }
+        : keepProtected(
+            sensitivePaths,
+            { customData: null, description: null },
+            { customData: input.customData ?? null, description: input.description },
+          );
+      const allowedDescription = allowedInput.description ?? "";
+      const stored = sealForStorage(sensitivePaths, {
+        customData: allowedInput.customData ?? null,
+        description: allowedDescription,
+      });
+
       const newCard = await cardRepo.create(ctx.db, {
         title: input.title,
-        description: input.description,
+        description: stored.description ?? "", // coraggio
         createdBy: userId,
         listId: list.id,
         workspaceId: list.workspaceId,
         position: input.position,
         dueDate: input.dueDate ?? null,
-        customData: input.customData ?? null,
+        customData: stored.customData ?? null, // coraggio
       });
 
       const newCardId = newCard.id;
@@ -187,11 +216,11 @@ export const cardRouter = createTRPCRouter({
         });
       }
 
-      if (input.description) {
+      if (allowedDescription) {
         sendMentionEmails({
           db: ctx.db,
           cardPublicId: newCard.publicId,
-          commentHtml: input.description,
+          commentHtml: allowedDescription, // coraggio
           commenterUserId: userId,
         }).catch((error) => {
           console.error("Failed to send mention emails:", error);
@@ -211,7 +240,7 @@ export const cardRouter = createTRPCRouter({
             id: String(newCard.id),
             publicId: newCard.publicId,
             title: input.title,
-            description: input.description,
+            description: sensitivePaths.description ? "" : allowedDescription, // coraggio
             dueDate: input.dueDate ?? null,
             listId: list.publicId,
           },
@@ -689,6 +718,17 @@ export const cardRouter = createTRPCRouter({
 
       await assertPermission(ctx.db, userId, board.workspaceId, "board:view");
 
+      // coraggio: sensitive fields are encrypted, so their suggestions come from the server
+      const sensitiveValues = await sensitiveFieldValues(ctx.db, {
+        boardId: board.id,
+        workspaceId: board.workspaceId,
+        user: ctx.user,
+        fieldKey: input.fieldKey,
+        sectionKey: input.sectionKey,
+        limit: input.limit,
+      });
+      if (sensitiveValues) return sensitiveValues;
+
       return cardRepo.getUniqueCustomFieldValues(
         ctx.db,
         board.id,
@@ -782,9 +822,20 @@ export const cardRouter = createTRPCRouter({
           }
         : result.list.board.workspace;
 
+      // coraggio: sensitive data decrypted for the diocese team, removed for everyone else
+      const shown = presentCard(
+        {
+          customData: result.customData as Record<string, unknown> | null,
+          description: result.description,
+        },
+        sensitivePathsFor(result.list.board.customFieldsConfig),
+        await canViewSensitive(ctx.db, ctx.user, card.workspaceId),
+      );
+
       return {
         ...result,
-        customData: result.customData as Record<string, unknown> | null,
+        customData: shown.customData,
+        description: shown.description,
         attachments: attachmentsWithUrls,
         list: {
           ...result.list,
@@ -992,14 +1043,25 @@ export const cardRouter = createTRPCRouter({
 
       const previousDueDate = existingCard.dueDate;
 
-      if (input.title || input.description || input.dueDate !== undefined || input.customData !== undefined) {
+      // coraggio: sensitive data is stored encrypted; users who may not see it can't change it
+      const sensitive = await prepareCardWrite(ctx.db, {
+        cardId: existingCard.id,
+        user: { id: userId, email: ctx.user?.email },
+        customData: input.customData,
+        description: input.description,
+      });
+      const description =
+        sensitive.description === undefined ? undefined : input.description;
+      const previousDescription = openStoredDescription(existingCard.description);
+
+      if (input.title || description || input.dueDate !== undefined || input.customData !== undefined) {
         result = await cardRepo.update(
           ctx.db,
           {
             ...(input.title && { title: input.title }),
-            ...(input.description && { description: input.description }),
+            ...(description && { description: sensitive.description }), // coraggio
             ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
-            ...(input.customData !== undefined && { customData: input.customData }),
+            ...(input.customData !== undefined && { customData: sensitive.customData }), // coraggio
           },
           { cardPublicId: input.cardPublicId },
         );
@@ -1031,19 +1093,22 @@ export const cardRouter = createTRPCRouter({
         });
       }
 
-      if (input.description && existingCard.description !== input.description) {
+      // coraggio: compares plain text; sensitive notes aren't copied into the activity
+      if (description && previousDescription !== description) {
         activities.push({
           type: "card.updated.description" as const,
           cardId: result.id,
           createdBy: userId,
-          fromDescription: existingCard.description ?? undefined,
-          toDescription: input.description,
+          fromDescription: sensitive.paths.description
+            ? undefined
+            : (previousDescription ?? undefined),
+          toDescription: sensitive.paths.description ? undefined : description,
         });
 
         sendMentionEmails({
           db: ctx.db,
           cardPublicId: input.cardPublicId,
-          commentHtml: input.description,
+          commentHtml: description,
           commenterUserId: userId,
         }).catch((error) => {
           console.error("Failed to send mention emails:", error);
@@ -1100,10 +1165,15 @@ export const cardRouter = createTRPCRouter({
       if (input.title && existingCard.title !== input.title) {
         webhookChanges.title = { from: existingCard.title, to: input.title };
       }
-      if (input.description && existingCard.description !== input.description) {
+      // coraggio: no sensitive notes in webhooks
+      if (
+        description &&
+        previousDescription !== description &&
+        !sensitive.paths.description
+      ) {
         webhookChanges.description = {
-          from: existingCard.description,
-          to: input.description,
+          from: previousDescription,
+          to: description,
         };
       }
       if (
@@ -1139,7 +1209,7 @@ export const cardRouter = createTRPCRouter({
             id: String(result.id),
             publicId: result.publicId,
             title: result.title,
-            description: result.description,
+            description: sensitive.paths.description ? "" : result.description, // coraggio
             dueDate: result.dueDate,
             listId: currentWebhookListPublicId,
           },
@@ -1160,7 +1230,8 @@ export const cardRouter = createTRPCRouter({
         console.error("Webhook delivery failed:", error);
       });
 
-      return result;
+      // coraggio: the stored (encrypted) values as the user may see them
+      return presentCard(result, sensitive.paths, sensitive.canView);
     }),
   delete: protectedProcedure
     .meta({

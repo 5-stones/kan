@@ -126,6 +126,9 @@ export const setCardStarred = async (
 
 /* ------------------------------------------------------------------ search */
 
+/** An encrypted customData value as jsonb prints it, for search to skip (sensitive data) */
+const ENCRYPTED_VALUE_PATTERN = '[{]"[$]enc": "[^"]*"[}]';
+
 export const searchContacts = async (
   db: dbClient,
   workspaceId: number,
@@ -161,7 +164,7 @@ export const searchContacts = async (
         or(
           ilike(cards.title, pattern),
           sql`similarity(${cards.title}, ${query}) > ${similarityThreshold}`,
-          sql`${cards.customData}::text ILIKE ${pattern}`,
+          sql`regexp_replace(${cards.customData}::text, ${ENCRYPTED_VALUE_PATTERN}, '', 'g') ILIKE ${pattern}`,
         ),
       ),
     )
@@ -169,7 +172,7 @@ export const searchContacts = async (
       // exact title hits, then exact field hits, then fuzzy-only title hits
       sql`CASE
         WHEN ${cards.title} ILIKE ${pattern} THEN 0
-        WHEN ${cards.customData}::text ILIKE ${pattern} THEN 1
+        WHEN regexp_replace(${cards.customData}::text, ${ENCRYPTED_VALUE_PATTERN}, '', 'g') ILIKE ${pattern} THEN 1
         ELSE 2
       END`,
       sql`similarity(${cards.title}, ${query}) DESC`,
@@ -624,6 +627,88 @@ export const addMissingBoardLabels = async (
     })),
   );
   return missing.length;
+};
+
+/* ---------------------------------------------------------- sensitive data */
+
+/** Stored description and customData of a card, with its board's fields config. */
+export const getCardSensitiveContext = async (db: dbClient, cardId: number) => {
+  const [row] = await db
+    .select({
+      customData: cards.customData,
+      description: cards.description,
+      customFieldsConfig: boards.customFieldsConfig,
+      workspaceId: boards.workspaceId,
+    })
+    .from(cards)
+    .innerJoin(lists, eq(cards.listId, lists.id))
+    .innerJoin(boards, eq(lists.boardId, boards.id))
+    .where(eq(cards.id, cardId))
+    .limit(1);
+  return row ?? null;
+};
+
+/** Fields config of the board a list belongs to. */
+export const getListBoardFieldsConfig = async (db: dbClient, listId: number) => {
+  const [row] = await db
+    .select({ customFieldsConfig: boards.customFieldsConfig })
+    .from(lists)
+    .innerJoin(boards, eq(lists.boardId, boards.id))
+    .where(eq(lists.id, listId))
+    .limit(1);
+  return row?.customFieldsConfig ?? null;
+};
+
+export const getBoardFieldsConfig = async (db: dbClient, boardId: number) => {
+  const [row] = await db
+    .select({ customFieldsConfig: boards.customFieldsConfig })
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1);
+  return row?.customFieldsConfig ?? null;
+};
+
+/** Every (not deleted) card of a board with its description and customData. */
+export const getBoardCardsData = (
+  db: dbClient,
+  boardId: number,
+  { includeDeleted = false }: { includeDeleted?: boolean } = {},
+) =>
+  db
+    .select({ id: cards.id, customData: cards.customData, description: cards.description })
+    .from(cards)
+    .innerJoin(lists, eq(cards.listId, lists.id))
+    .where(
+      and(
+        eq(lists.boardId, boardId),
+        includeDeleted ? undefined : isNull(cards.deletedAt),
+        includeDeleted ? undefined : isNull(lists.deletedAt),
+      ),
+    );
+
+export const setCardDescriptionAndCustomData = async (
+  db: dbClient,
+  cardId: number,
+  data: { customData: Record<string, unknown> | null; description: string | null },
+) => {
+  await db
+    .update(cards)
+    .set({ customData: data.customData, description: data.description ?? "" })
+    .where(eq(cards.id, cardId));
+};
+
+/** Clears the notes text kept on "updated the description" activities of these cards. */
+export const clearDescriptionActivityText = async (db: dbClient, cardIds: number[]) => {
+  if (cardIds.length === 0) return;
+  await db
+    .update(cardActivities)
+    .set({ fromDescription: null, toDescription: null })
+    .where(
+      and(
+        inArray(cardActivities.cardId, cardIds),
+        or(sql`${cardActivities.fromDescription} IS NOT NULL`, sql`${cardActivities.toDescription} IS NOT NULL`),
+      ),
+    );
 };
 
 /* ------------------------------------------------------------ minor label */

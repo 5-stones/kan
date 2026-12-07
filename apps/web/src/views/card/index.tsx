@@ -34,6 +34,8 @@ import { AttachmentThumbnails } from "./components/AttachmentThumbnails";
 import { AttachmentUpload } from "./components/AttachmentUpload";
 import Checklists from "./components/Checklists";
 import { CustomFields } from "./components/CustomFields";
+import { SensitivePlaceholder } from "./components/custom-fields/Sensitive"; // coraggio
+import { useCanViewSensitive } from "~/views/coraggio/useSensitiveAccess"; // coraggio
 import { DeleteCardConfirmation } from "./components/DeleteCardConfirmation";
 import { DeleteChecklistConfirmation } from "./components/DeleteChecklistConfirmation";
 import { DeleteCommentConfirmation } from "./components/DeleteCommentConfirmation";
@@ -80,6 +82,7 @@ export function CardRightPanel({
   const board = card?.list.board;
   const labels = board?.labels;
   const workspaceMembers = board?.workspace.members;
+  const canViewSensitive = useCanViewSensitive(board?.workspace.publicId); // coraggio
   const selectedLabels = card?.labels;
   const selectedMembers = card?.members;
 
@@ -238,6 +241,7 @@ export function CardRightPanel({
             customData={(card?.customData as Record<string, unknown>) ?? null}
             workspaceMembers={workspaceMembers ?? []}
             canEdit={Boolean(canEdit)}
+            canViewSensitive={canViewSensitive}
           />
         </div>
       )}
@@ -297,6 +301,7 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
 
   const board = card?.list.board;
   const workspaceMembers = board?.workspace.members;
+  const canViewSensitive = useCanViewSensitive(board?.workspace.publicId); // coraggio
   const boardId = board?.publicId;
 
   const workspaceThemeId = workspace?.themeId as string | undefined;
@@ -329,10 +334,16 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
   const descriptionTitle =
     customFieldsConfigMain?.main?.fields?.["description"]?.title ??
     t`Description`;
+  // coraggio: notes may be sensitive (encrypted; a placeholder for those who can't see them)
+  const notesSensitive = !!(
+    customFieldsConfigMain?.main?.fields?.description as BuiltinFieldOverride | undefined
+  )?.sensitive;
+  const notesHidden = notesSensitive && !canViewSensitive;
   const [notesCollapsed, setNotesCollapsed] = useState<boolean | null>(null);
   const isNotesCollapsed =
-    notesCollapsed ??
-    !card?.description?.replace(/<[^>]*>/g, "").trim();
+    !notesHidden &&
+    (notesCollapsed ??
+      !card?.description?.replace(/<[^>]*>/g, "").trim());
   const descriptionPlaceholder =
     (
       customFieldsConfigMain?.main?.fields?.["description"] as BuiltinFieldOverride
@@ -568,6 +579,7 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                         customData={(card?.customData as Record<string, unknown>) ?? null}
                         workspaceMembers={workspaceMembers ?? []}
                         canEdit={Boolean(canEdit)}
+                        canViewSensitive={canViewSensitive}
                       />
                     </div>
                   )}
@@ -575,12 +587,14 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                     {/* coraggio: collapsible header, like the custom field sections */}
                     <FieldHeader
                       title={descriptionTitle}
-                      onToggle={() => setNotesCollapsed(!isNotesCollapsed)}
+                      sensitive={notesSensitive}
+                      onToggle={notesHidden ? undefined : () => setNotesCollapsed(!isNotesCollapsed)}
                       collapsed={isNotesCollapsed}
-                      canEdit={Boolean(canEdit)}
+                      canEdit={Boolean(canEdit) && !notesHidden}
                       isSection // "+" while collapsed, like the sections
                     />
-                    <form
+                    {notesHidden && <SensitivePlaceholder className="pl-5" />}
+                    {!notesHidden && <form
                       onSubmit={handleSubmit(onSubmit)}
                       className={`w-full space-y-6${isNotesCollapsed ? " hidden" : ""}`}
                     >
@@ -600,7 +614,7 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                           placeholder={descriptionPlaceholder}
                         />
                       </div>
-                    </form>
+                    </form>}
                   </div>
                   <Checklists
                     checklists={card.checklists}

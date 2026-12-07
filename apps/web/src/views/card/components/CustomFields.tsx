@@ -15,6 +15,7 @@ import { api } from "~/utils/api";
 
 import { FieldRenderer } from "./custom-fields/FieldRenderer";
 import { FieldHeader } from "./custom-fields/FieldHeader";
+import { SensitiveIcon, SensitivePlaceholder } from "./custom-fields/Sensitive";
 import { TimeseriesField } from "./custom-fields/TimeseriesField";
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
   customData: Record<string, unknown> | null;
   workspaceMembers: WorkspaceMember[];
   canEdit?: boolean;
+  /** False: sensitive fields and sections show a placeholder and can't be edited */
+  canViewSensitive?: boolean;
 }
 
 export function CustomFields({
@@ -35,6 +38,7 @@ export function CustomFields({
   customData,
   workspaceMembers,
   canEdit = true,
+  canViewSensitive = true,
 }: Props) {
   const utils = api.useUtils();
 
@@ -90,6 +94,7 @@ export function CustomFields({
                 onChange={(v) => handleFieldChange("main", key, v)}
                 workspaceMembers={workspaceMembers}
                 canEdit={canEdit}
+                canViewSensitive={canViewSensitive}
                 boardPublicId={boardPublicId}
                 sectionKey="main"
               />
@@ -106,6 +111,7 @@ export function CustomFields({
               customData={customData}
               workspaceMembers={workspaceMembers}
               canEdit={canEdit}
+              canViewSensitive={canViewSensitive}
               boardPublicId={boardPublicId}
               onSectionChange={handleSectionChange}
             />
@@ -117,6 +123,7 @@ export function CustomFields({
               customData={customData}
               workspaceMembers={workspaceMembers}
               canEdit={canEdit}
+              canViewSensitive={canViewSensitive}
               boardPublicId={boardPublicId}
               onFieldChange={handleFieldChange}
             />
@@ -143,6 +150,7 @@ export function CustomFields({
           onChange={(v) => handleFieldChange("sidebar", key, v)}
           workspaceMembers={workspaceMembers}
           canEdit={canEdit}
+          canViewSensitive={canViewSensitive}
           boardPublicId={boardPublicId}
           sectionKey="sidebar"
           isSidebar={true}
@@ -162,6 +170,7 @@ interface CardDetailFieldProps {
   onChange: (v: any) => void;
   workspaceMembers: WorkspaceMember[];
   canEdit: boolean;
+  canViewSensitive?: boolean;
   boardPublicId: string;
   sectionKey?: string;
   isSidebar?: boolean;
@@ -174,10 +183,13 @@ function CardDetailField({
   onChange,
   workspaceMembers,
   canEdit,
+  canViewSensitive = true,
   boardPublicId,
   sectionKey,
   isSidebar = false,
 }: CardDetailFieldProps) {
+  const sensitive = Boolean((field as CustomFieldDef).sensitive);
+  const hidden = sensitive && !canViewSensitive;
   const isComplex =
     field.type === "list" ||
     field.type === "timeseries" ||
@@ -211,11 +223,12 @@ function CardDetailField({
         key={fieldKey}
         className={`kan-field-row kan-field-row-${fieldKey} kan-field-row-inline flex flex-row items-baseline gap-1`}
       >
-        <label className="kan-field-label shrink-0 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
-          {field.title}:
+        <label className="kan-field-label inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
+          {field.title}
+          {sensitive && <SensitiveIcon />}:
         </label>
         <div className="min-w-0 flex-1">
-          <FieldRenderer
+          {hidden ? <SensitivePlaceholder /> : <FieldRenderer
             fieldKey={fieldKey}
             field={field}
             value={value}
@@ -224,7 +237,7 @@ function CardDetailField({
             canEdit={canEdit}
             boardPublicId={boardPublicId}
             sectionKey={sectionKey}
-          />
+          />}
         </div>
       </div>
     );
@@ -244,11 +257,14 @@ function CardDetailField({
                 : "mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800"
             }`}
           >
-            {field.title}
+            <span className="inline-flex items-center gap-1">
+              {field.title}
+              {sensitive && <SensitiveIcon />}
+            </span>
           </label>
         )}
         <div className="flex-1">
-          <FieldRenderer
+          {hidden ? <SensitivePlaceholder /> : <FieldRenderer
             fieldKey={fieldKey}
             field={field}
             value={value}
@@ -258,7 +274,7 @@ function CardDetailField({
             boardPublicId={boardPublicId}
             sectionKey={sectionKey}
             isSidebar={isSidebar}
-          />
+          />}
           {field.description && (
             <p className="mt-1 text-[11px] text-neutral-500 dark:text-dark-700">
               {field.description}
@@ -276,9 +292,10 @@ function CardDetailField({
     >
       <FieldHeader
         title={field.title}
-        onToggle={handleToggle}
+        sensitive={sensitive}
+        onToggle={hidden ? undefined : handleToggle}
         onAdd={
-          canEdit && !(field.type === "address" && !collapsed)
+          !hidden && canEdit && !(field.type === "address" && !collapsed)
             ? field.type === "address"
               ? handleToggle
               : handleAdd
@@ -286,7 +303,8 @@ function CardDetailField({
         }
         collapsed={collapsed}
       />
-      {!collapsed && (
+      {hidden && <SensitivePlaceholder className="pl-4" />}
+      {!hidden && !collapsed && (
         <div className="pl-4">
           <FieldRenderer
             fieldKey={fieldKey}
@@ -329,6 +347,7 @@ interface SectionProps {
   customData: Record<string, unknown> | null;
   workspaceMembers: WorkspaceMember[];
   canEdit: boolean;
+  canViewSensitive: boolean;
   boardPublicId: string;
   onFieldChange: (sectionKey: string, fieldKey: string, value: unknown) => void;
 }
@@ -339,9 +358,11 @@ function RegularSection({
   customData,
   workspaceMembers,
   canEdit,
+  canViewSensitive,
   boardPublicId,
   onFieldChange,
 }: SectionProps) {
+  const hidden = !!section.sensitive && !canViewSensitive;
   const fields = section.fields ?? {};
   const sectionData =
     customData?.[sectionKey] != null &&
@@ -381,18 +402,20 @@ function RegularSection({
     >
       <FieldHeader
         title={section.title ?? sectionKey}
-        onToggle={handleToggle}
+        sensitive={!!section.sensitive}
+        onToggle={hidden ? undefined : handleToggle}
         onAdd={
-          canEdit && section.type !== "section" && section.type !== undefined
+          !hidden && canEdit && section.type !== "section" && section.type !== undefined
             ? handlePlusClick
             : undefined
         }
         collapsed={collapsed}
-        canEdit={canEdit}
+        canEdit={canEdit && !hidden}
         isSection={section.type === "section" || section.type === undefined}
       />
 
-      {!collapsed && (
+      {hidden && <SensitivePlaceholder className="pl-5 pt-1" />}
+      {!hidden && !collapsed && (
         <div className="kan-section-fields flex flex-col gap-3 pl-5 pt-2">
           {groupInlineFields(fields).map(({ key, fields: group }) => {
             const rows = group.map(([fieldKey, field]) => (
@@ -404,6 +427,7 @@ function RegularSection({
                 onChange={(v) => onFieldChange(sectionKey, fieldKey, v)}
                 workspaceMembers={workspaceMembers}
                 canEdit={canEdit}
+                canViewSensitive={canViewSensitive}
                 boardPublicId={boardPublicId}
                 sectionKey={sectionKey}
               />
@@ -432,6 +456,7 @@ interface TimeseriesSectionProps {
   customData: Record<string, unknown> | null;
   workspaceMembers: WorkspaceMember[];
   canEdit: boolean;
+  canViewSensitive: boolean;
   boardPublicId: string;
   onSectionChange: (sectionKey: string, value: unknown) => void;
 }
@@ -441,10 +466,15 @@ function TimeseriesSection({
   section,
   customData,
   workspaceMembers,
-  canEdit,
+  canEdit: canEditSection,
+  canViewSensitive,
   boardPublicId,
   onSectionChange,
 }: TimeseriesSectionProps) {
+  // Entries have no ids, so the server keeps the stored entries when someone who
+  // may not see their sensitive fields saves the section: read-only for them.
+  const hasSensitiveFields = Object.values(section.fields ?? {}).some((f) => f.sensitive);
+  const canEdit = canEditSection && (canViewSensitive || !hasSensitiveFields);
   const value = customData?.[sectionKey];
   const empty =
     value == null ||
@@ -498,6 +528,7 @@ function TimeseriesSection({
             canEdit={canEdit}
             triggerAddCount={triggerAddCount}
             boardPublicId={boardPublicId}
+            canViewSensitive={canViewSensitive}
           />
         </div>
       )}

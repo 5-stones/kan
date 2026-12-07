@@ -18,6 +18,8 @@ import {
 } from "../schemas";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import { hideNspvAdminMembers } from "../utils/coraggio/admin"; // coraggio
+import { canViewSensitive, openStoredDescription } from "../utils/coraggio/sensitive"; // coraggio
+import { isSealedDescription } from "../utils/coraggio/sensitiveData"; // coraggio
 import { assertPermission } from "../utils/permissions";
 
 export const workspaceRouter = createTRPCRouter({
@@ -616,7 +618,13 @@ export const workspaceRouter = createTRPCRouter({
         input.limit,
       );
 
-      return result;
+      // coraggio: encrypted card notes decrypted, or left out for those who may not see them
+      const canView = await canViewSensitive(ctx.db, ctx.user, workspace.id);
+      return result.map((item) =>
+        item.type === "card" && isSealedDescription(item.description)
+          ? { ...item, description: canView ? openStoredDescription(item.description) : "" }
+          : item,
+      );
     }),
   hasAvailablePartnerSlot: protectedProcedure
     .input(z.void())

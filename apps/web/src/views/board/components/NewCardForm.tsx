@@ -10,6 +10,7 @@ import {
 } from "react-icons/hi2";
 
 import type { NewCardInput } from "@kan/api/types";
+import type { CustomFieldDef, CustomTopLevelSection } from "@kan/shared"; // coraggio
 import { generateUID } from "@kan/shared/utils";
 import {
   type CustomFieldsConfig,
@@ -41,6 +42,8 @@ import { TimeseriesField } from "../../card/components/custom-fields/TimeseriesF
 import { NewContactDateField } from "../../coraggio/NewContactDateField"; // coraggio
 import { useEditableLabel } from "../../coraggio/useEditableLabel"; // coraggio
 import { useHideNspvAdmins } from "../../coraggio/useHideNspvAdmins"; // coraggio
+import { useCanViewSensitive } from "../../coraggio/useSensitiveAccess"; // coraggio
+import { SensitiveIcon } from "../../card/components/custom-fields/Sensitive"; // coraggio
 
 type NewCardFormInput = NewCardInput & {
   isCreateAnotherEnabled: boolean;
@@ -329,6 +332,10 @@ export function NewCardForm({
   const titleDisplayTitle = mainFieldsConfig.title?.title ?? t`Card title`;
   const descriptionDisplayTitle = mainFieldsConfig.description?.title ?? t`Description`;
   const descriptionPlaceholder = mainFieldsConfig.description?.placeholder;
+  // coraggio: sensitive fields are left out for those who may not see them
+  // (the server wouldn't save them); the diocese team sees a lock on them
+  const canViewSensitive = useCanViewSensitive(workspace.publicId);
+  const descriptionSensitive = !!mainFieldsConfig.description?.sensitive;
   const dueDateDisplayTitle = sidebarFieldsConfig.dueDate?.title ?? t`Due date`;
 
   // coraggio: a "last contacted" date field becomes the date pill under the name,
@@ -587,6 +594,7 @@ export function NewCardForm({
                 lastContactedTitle ? [LAST_CONTACTED_FIELD] : undefined
               }
               isTemplate={isTemplate}
+              canViewSensitive={canViewSensitive}
               boardPublicId={boardPublicId}
               config={config}
               customData={customData}
@@ -613,9 +621,11 @@ export function NewCardForm({
           </div>
         )}
 
+        {(canViewSensitive || !descriptionSensitive) && /* coraggio */ (
         <div className="mt-4">
-          <label className="mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
+          <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
             {descriptionDisplayTitle}
+            {descriptionSensitive && <SensitiveIcon />}
           </label>
           <div className="block max-h-48 min-h-24 w-full overflow-y-auto rounded-md border-0 bg-dark-300 bg-white/5 px-3 py-2 text-sm shadow-sm ring-1 ring-inset ring-light-600 focus-within:ring-2 focus-within:ring-inset focus-within:ring-light-700 dark:ring-dark-700 dark:focus-within:ring-dark-700 sm:leading-6">
             <Editor
@@ -644,6 +654,7 @@ export function NewCardForm({
             />
           </div>
         </div>
+        )}
       </div>
 
       <div className="mt-5 flex items-center justify-end space-x-4 border-t border-light-600 px-5 pb-5 pt-5 dark:border-dark-600">
@@ -719,8 +730,9 @@ function NewCardField({
     return (
       <div key={fieldKey} className="flex flex-col">
         {!field.hideLabel && (
-          <label className="mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
+          <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
             {field.title}
+            {(field as CustomFieldDef).sensitive && <SensitiveIcon /> /* coraggio */}
           </label>
         )}
         <FieldRenderer
@@ -782,11 +794,13 @@ interface NewCardCustomFieldsProps {
   workspaceMembers: WorkspaceMember[];
   leadingField?: React.ReactNode; // coraggio
   hiddenSidebarKeys?: string[]; // coraggio
+  canViewSensitive?: boolean; // coraggio
 }
 
 function NewCardCustomFields({
   leadingField,
   hiddenSidebarKeys,
+  canViewSensitive = true,
   isTemplate,
   boardPublicId,
   config,
@@ -794,10 +808,19 @@ function NewCardCustomFields({
   onChange,
   workspaceMembers,
 }: NewCardCustomFieldsProps) {
-  const mainFields = getMainCustomFields(config);
-  const sections = getCustomSections(config);
+  // coraggio: without access to sensitive data, sensitive fields, sections and
+  // timeseries sections with sensitive entry fields are left out (not saved)
+  const allowed = (item: { field?: { sensitive?: boolean }; section?: CustomTopLevelSection }) =>
+    canViewSensitive ||
+    ![
+      item.field?.sensitive,
+      item.section?.sensitive,
+      ...Object.values(item.section?.fields ?? {}).map((f) => f.sensitive),
+    ].some(Boolean);
+  const mainFields = getMainCustomFields(config).filter(allowed);
+  const sections = getCustomSections(config).filter(allowed);
   const sidebarCustom = getSidebarCustomFields(config).filter(
-    ({ key }) => !hiddenSidebarKeys?.includes(key), // coraggio
+    (item) => !hiddenSidebarKeys?.includes(item.key) && allowed(item), // coraggio
   );
 
   const handleFieldChange = (
@@ -928,6 +951,7 @@ function NewCardCustomSection({
     >
       <FieldHeader
         title={section.title ?? sectionKey}
+        sensitive={!!(section as CustomTopLevelSection).sensitive /* coraggio */}
         onToggle={handleToggle}
         onAdd={
           section.type === "list" || section.type === "timeseries"

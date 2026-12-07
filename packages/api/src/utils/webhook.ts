@@ -6,6 +6,8 @@ import type { WebhookEvent } from "@kan/db/schema";
 import * as webhookRepo from "@kan/db/repository/webhook.repo";
 import { createLogger } from "@kan/logger";
 
+import { isSealedDescription } from "./coraggio/sensitiveData"; // coraggio
+
 const log = createLogger("webhook");
 
 export type WebhookEventType = WebhookEvent;
@@ -247,7 +249,8 @@ export function createCardWebhookPayload(
         id: card.id,
         publicId: card.publicId,
         title: card.title,
-        description: card.description,
+        // coraggio: encrypted (sensitive) notes never leave in webhooks
+        description: isSealedDescription(card.description) ? "" : card.description,
         dueDate: card.dueDate?.toISOString() ?? null,
         listId: card.listId,
         boardId: context.boardId,

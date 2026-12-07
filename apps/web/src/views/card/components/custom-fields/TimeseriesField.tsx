@@ -6,6 +6,7 @@ import type { CustomFieldDef } from "@kan/shared";
 import type { WorkspaceMember } from "~/components/Editor";
 
 import { FieldRenderer } from "./FieldRenderer";
+import { SensitiveIcon } from "./Sensitive";
 
 interface TimeseriesEntry {
   timestamp: string;
@@ -21,6 +22,8 @@ interface Props {
   canEdit?: boolean;
   triggerAddCount?: number;
   boardPublicId: string;
+  /** False: sensitive entry fields show a lock in place of their value */
+  canViewSensitive?: boolean;
 }
 
 export function TimeseriesField({
@@ -32,6 +35,7 @@ export function TimeseriesField({
   canEdit = true,
   triggerAddCount = 0,
   boardPublicId,
+  canViewSensitive = true,
 }: Props) {
   const entries = Array.isArray(value)
     ? (value as TimeseriesEntry[])
@@ -147,8 +151,9 @@ export function TimeseriesField({
         .map(([subKey, subField]) => (
           <div key={subKey}>
             {!subField.hideLabel && (
-              <label className="mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
+              <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
                 {subField.title}
+                {subField.sensitive && <SensitiveIcon />}
               </label>
             )}
             <FieldRenderer
@@ -212,9 +217,16 @@ export function TimeseriesField({
                 {Object.entries(subFields)
                   .filter(([k]) => k !== "timestamp")
                   .map(([subKey, subField]) =>
-                    entry[subKey] != null && entry[subKey] !== "" ? (
+                    subField.sensitive && !canViewSensitive ? (
+                      <span key={subKey} className="inline-flex items-center gap-1 text-sm">
+                        <span className="font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
+                        <span className="text-neutral-400 dark:text-dark-600">:</span>
+                        <SensitiveIcon />
+                      </span>
+                    ) : entry[subKey] != null && entry[subKey] !== "" ? (
                       <span key={subKey} className="text-sm">
                         <span className="font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
+                        {subField.sensitive && <SensitiveIcon className="ml-1 align-[-2px]" />}
                         <span className="mx-1 text-neutral-400 dark:text-dark-600">:</span>
                         <span className="text-neutral-900 dark:text-dark-1000">{String(entry[subKey])}</span>
                       </span>

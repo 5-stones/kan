@@ -25,6 +25,8 @@ import {
   boardUpdateResponseSchema,
 } from "../schemas";
 import { createBoardFromBuiltInTemplate } from "../utils/coraggio/boardTemplate"; // coraggio
+import { canViewSensitive, presentCard, sensitivePathsFor } from "../utils/coraggio/sensitive"; // coraggio
+import * as coraggioRepo from "@kan/db/repository/coraggio.repo"; // coraggio
 import { assertCanDelete, assertCanEdit, assertPermission } from "../utils/permissions";
 
 export const boardRouter = createTRPCRouter({
@@ -184,12 +186,18 @@ export const boardRouter = createTRPCRouter({
         }
         : result.workspace;
 
+      // coraggio: sensitive card data decrypted, or removed for those who may not see it
+      const sensitivePaths = sensitivePathsFor(result.customFieldsConfig);
+      const canViewSensitiveData = await canViewSensitive(ctx.db, ctx.user, board.workspaceId);
+
       // Generate presigned URLs for card member avatars
       const listsWithAvatarUrls = await Promise.all(
         result.lists.map(async (list) => ({
           ...list,
           cards: await Promise.all(
-            list.cards.map(async (card) => ({
+            list.cards
+              .map((card) => presentCard(card, sensitivePaths, canViewSensitiveData)) // coraggio
+              .map(async (card) => ({
               ...card,
               customData: card.customData as Record<string, unknown> | null,
               members: await Promise.all(
@@ -284,7 +292,17 @@ export const boardRouter = createTRPCRouter({
         },
       );
 
-      return result;
+      // coraggio: public views never get sensitive card data
+      const boardId = result?.lists[0]?.boardId;
+      if (!result || boardId === undefined) return result;
+      const sensitivePaths = sensitivePathsFor(await coraggioRepo.getBoardFieldsConfig(ctx.db, boardId));
+      return {
+        ...result,
+        lists: result.lists.map((list) => ({
+          ...list,
+          cards: list.cards.map((card) => presentCard(card, sensitivePaths, false)),
+        })),
+      };
     }),
   create: protectedProcedure
     .meta({

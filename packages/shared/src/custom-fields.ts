@@ -65,6 +65,8 @@ export interface CustomFieldDef {
   allowOther?: boolean | string;
   /** date/datetime-local: date-fns display format (e.g. "MMMM d, yyyy") */
   format?: string;
+  /** encrypted at rest and only shown to users allowed to see sensitive data */
+  sensitive?: boolean;
   default?: string | string[];
   options?: Record<string, string>;
   fields?: Record<string, CustomFieldDef>;
@@ -89,6 +91,7 @@ export const CustomFieldDefSchema: z.ZodType<CustomFieldDef> = z.lazy(() =>
     step: z.union([z.number(), z.string()]).optional(),
     allowOther: z.union([z.boolean(), z.string()]).optional(),
     format: z.string().optional(),
+    sensitive: z.boolean().optional(),
     default: z.union([z.string(), z.array(z.string())]).optional(),
     options: z.record(z.string(), z.string()).optional(),
     fields: z.record(z.string(), CustomFieldDefSchema).optional(),
@@ -101,6 +104,8 @@ export const BuiltinFieldOverrideSchema = z.object({
   title: z.string().optional(),
   showOnBoard: z.boolean().optional(),
   placeholder: z.string().optional(),
+  /** description only: encrypted at rest and hidden from users who can't see sensitive data */
+  sensitive: z.boolean().optional(),
 });
 
 export type BuiltinFieldOverride = z.infer<typeof BuiltinFieldOverrideSchema>;
@@ -148,6 +153,8 @@ export const CustomTopLevelSectionSchema = z.object({
   type: z.enum(["section", "timeseries"]).optional(),
   fields: z.record(z.string(), CustomFieldDefSchema).optional(),
   alwaysExpanded: z.boolean().optional(),
+  /** the whole section is encrypted at rest and hidden from users who can't see sensitive data */
+  sensitive: z.boolean().optional(),
 });
 
 export type CustomTopLevelSection = z.infer<typeof CustomTopLevelSectionSchema>;
@@ -409,4 +416,58 @@ export function getCustomDataValue(
     return (section as Record<string, unknown>)[fieldKey];
   }
   return undefined;
+}
+
+
+// ─── Sensitive data ───────────────────────────────────────────────────────────
+
+/** Where a config's sensitive (encrypted) data lives in card.customData and the description. */
+export interface SensitivePaths {
+  /** whole top-level sections: customData[section] */
+  sections: string[];
+  /** single fields of a section (or of main/sidebar): customData[section][field] */
+  fields: { section: string; field: string }[];
+  /** a field of every entry of a timeseries section: customData[section][i][field] */
+  entryFields: { section: string; field: string }[];
+  /** card.description (the built-in notes) */
+  description: boolean;
+}
+
+export function getSensitivePaths(config: CustomFieldsConfig | null | undefined): SensitivePaths {
+  const paths: SensitivePaths = { sections: [], fields: [], entryFields: [], description: false };
+  if (!config) return paths;
+
+  const description = config.main?.fields?.description;
+  paths.description = Boolean(description && "sensitive" in description && description.sensitive);
+
+  for (const sectionKey of ["main", "sidebar"] as const) {
+    for (const [key, field] of Object.entries(config[sectionKey]?.fields ?? {})) {
+      if (key === "description") continue;
+      if ("type" in field && field.sensitive) paths.fields.push({ section: sectionKey, field: key });
+    }
+  }
+
+  for (const [key, value] of Object.entries(config)) {
+    if (key === "main" || key === "sidebar" || typeof value !== "object") continue;
+    const section = value as CustomTopLevelSection;
+    if (section.sensitive) {
+      paths.sections.push(key);
+      continue;
+    }
+    for (const [fieldKey, field] of Object.entries(section.fields ?? {})) {
+      if (!field.sensitive) continue;
+      if (section.type === "timeseries") paths.entryFields.push({ section: key, field: fieldKey });
+      else paths.fields.push({ section: key, field: fieldKey });
+    }
+  }
+  return paths;
+}
+
+export function hasSensitivePaths(paths: SensitivePaths) {
+  return (
+    paths.description ||
+    paths.sections.length > 0 ||
+    paths.fields.length > 0 ||
+    paths.entryFields.length > 0
+  );
 }

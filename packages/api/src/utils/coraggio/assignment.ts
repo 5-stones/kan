@@ -7,13 +7,13 @@ import * as notificationRepo from "@kan/db/repository/notification.repo";
 import * as userRepo from "@kan/db/repository/user.repo";
 import { sendEmail } from "@kan/email";
 import { createLogger } from "@kan/logger";
-import { getContactParish } from "@kan/shared";
 
 import {
   formatLongDate,
   getReminderTimeZone,
   toIsoDateInTimeZone,
 } from "./reminders";
+import { createEmailParish } from "./sensitive";
 
 const log = createLogger("coraggio-assignment");
 
@@ -55,9 +55,7 @@ export async function sendAssignmentEmails({
     const assignerName = actor?.name?.trim() || actor?.email || "Someone";
     const cardUrl = `${env("NEXT_PUBLIC_BASE_URL")}/cards/${cardPublicId}`;
     const contactName = cardDetail.title;
-    const parish = getContactParish(
-      cardDetail.customData as Record<string, unknown> | null,
-    );
+    const emailParish = createEmailParish(db);
 
     await Promise.all(
       recipients.map(async (member) => {
@@ -75,6 +73,8 @@ export async function sendAssignmentEmails({
           : "";
 
         try {
+          // sensitive (encrypted) parish only for those who may see it
+          const parish = await emailParish(user, card.workspaceId, cardDetail.customData);
           await notificationRepo.create(db, {
             type: "card.assigned",
             userId: user.id,

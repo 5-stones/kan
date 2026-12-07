@@ -23,6 +23,13 @@ import type { CustomFieldsConfig } from "@kan/shared";
 
 import { createTRPCRouter, protectedProcedure } from "../../trpc";
 import { splitMainAndArchiveBoards } from "../../utils/coraggio/boards";
+import {
+  canViewSensitive,
+  presentCard,
+  sealForStorage,
+  sensitivePathsFor,
+  withoutEncryptedValues,
+} from "../../utils/coraggio/sensitive";
 import { trySyncMinorLabel } from "../../utils/coraggio/minorLabel";
 import {
   getReminderTimeZone,
@@ -79,12 +86,12 @@ export const coraggioContactsRouter = createTRPCRouter({
         card.createdBy,
       );
 
-      const result = await coraggioRepo.setCardStarred(
+      await coraggioRepo.setCardStarred(
         ctx.db,
         card.id,
         input.starred,
       );
-      return { starred: input.starred, customData: result?.customData };
+      return { starred: input.starred };
     }),
 
   /**
@@ -159,6 +166,15 @@ export const coraggioContactsRouter = createTRPCRouter({
       return { success: true };
     }),
 
+  /** Whether the user may see the workspace's sensitive contact data (docs/features.md). */
+  sensitiveAccess: protectedProcedure
+    .input(z.object({ workspacePublicId: z.string().min(12) }))
+    .query(async ({ ctx, input }) => {
+      const workspace = await workspaceRepo.getByPublicId(ctx.db, input.workspacePublicId);
+      if (!workspace) throw new TRPCError({ code: "NOT_FOUND" });
+      return { canView: await canViewSensitive(ctx.db, ctx.user, workspace.id) };
+    }),
+
   /** Search contacts by name or any custom field value (email, phone, parish, ...). */
   search: protectedProcedure
     .input(
@@ -187,7 +203,8 @@ export const coraggioContactsRouter = createTRPCRouter({
 
       return results.map(({ customData, ...result }) => ({
         ...result,
-        matchedField: findMatchedValue(customData, input.query),
+        // encrypted values never match (the query skips them) or show
+        matchedField: findMatchedValue(withoutEncryptedValues(customData), input.query),
       }));
     }),
 
@@ -207,6 +224,8 @@ export const coraggioContactsRouter = createTRPCRouter({
       await assertPermission(ctx.db, userId, board.workspaceId, "board:view");
 
       const config = parseConfigSafe(board.customFieldsConfig);
+      const sensitivePaths = sensitivePathsFor(board.customFieldsConfig);
+      const canViewSensitiveData = await canViewSensitive(ctx.db, ctx.user, board.workspaceId);
       const customColumns = getContactCsvCustomColumns(config);
       const headers = getContactCsvHeaders(config);
       const timeZone = getReminderTimeZone();
@@ -232,7 +251,9 @@ export const coraggioContactsRouter = createTRPCRouter({
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "";
 
       const rows = lists.flatMap((list) =>
-        list.cards.map((card) => {
+        list.cards.map((stored) => {
+          // decrypted, or without sensitive values for those who may not see them
+          const card = presentCard(stored, sensitivePaths, canViewSensitiveData);
           const customData = card.customData as Record<string, unknown> | null;
           return [
             card.title,
@@ -330,13 +351,24 @@ export const coraggioContactsRouter = createTRPCRouter({
       const timeZone = isValidTimeZone(input.timeZone)
         ? input.timeZone
         : getReminderTimeZone();
+      // Sensitive values are encrypted. An importer who may not see them (an NSPV
+      // admin onboarding a diocese) still imports them: the contacts are new.
+      const sensitivePaths = sensitivePathsFor(target.main.customFieldsConfig);
       const cardIds = await coraggioRepo.importContacts(ctx.db, {
         workspaceId: target.workspaceId,
         userId,
-        contacts: contacts.map(({ row: _row, dueDate, ...contact }) => ({
-          ...contact,
-          dueDate: dueDate ? zonedMidnightToUtc(dueDate, timeZone) : null,
-        })),
+        contacts: contacts.map(({ row: _row, dueDate, ...contact }) => {
+          const sealed = sealForStorage(sensitivePaths, {
+            customData: contact.customData,
+            description: contact.description,
+          });
+          return {
+            ...contact,
+            customData: sealed.customData ?? null,
+            description: sealed.description ?? "",
+            dueDate: dueDate ? zonedMidnightToUtc(dueDate, timeZone) : null,
+          };
+        }),
       });
 
       await trySyncMinorLabel(ctx.db, cardIds, userId);

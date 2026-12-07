@@ -161,13 +161,45 @@ function OnboardDioceseForm() {
 function WorkspaceList() {
   const { showPopup } = usePopup();
   const { data: workspaces, isLoading } = api.coraggio.admin.listWorkspaces.useQuery();
-  const applyDefaults = api.coraggio.admin.applyDefaults.useMutation({
-    onSuccess: () =>
+  // one mutation for every row, so the rows being applied are tracked here:
+  // only those show they're busy
+  const [applying, setApplying] = useState<ReadonlySet<string>>(new Set());
+  const applyDefaults = api.coraggio.admin.applyDefaults.useMutation();
+  const applyToWorkspace = (workspacePublicId: string) => {
+    setApplying((ids) => new Set(ids).add(workspacePublicId));
+    applyDefaults
+      .mutateAsync({ workspacePublicId })
+      .then((data) =>
+        showPopup({
+          header: t`Defaults applied`,
+          message: `${data.name}: ${t`role restrictions, NSPV admins, archive board, labels, contact fields and encryption are up to date.`}`,
+          icon: "success",
+        }),
+      )
+      .catch((error: Error) =>
+        showPopup({ header: t`Unable to apply defaults`, message: error.message, icon: "error" }),
+      )
+      .finally(() =>
+        setApplying((ids) => {
+          const next = new Set(ids);
+          next.delete(workspacePublicId);
+          return next;
+        }),
+      );
+  };
+  const applyToAll = api.coraggio.admin.applyDefaultsToAll.useMutation({
+    onSuccess: (results) => {
+      const failed = results.filter((result) => result.status === "failed");
+      const applied = results.filter((result) => result.status === "applied").length;
       showPopup({
-        header: t`Defaults applied`,
-        message: t`VD role restrictions, NSPV admin membership, the archive board and the Sunday week start are up to date.`,
-        icon: "success",
-      }),
+        header: failed.length ? t`Some dioceses failed` : t`Defaults applied`,
+        message: [
+          `${applied} ${t`dioceses updated.`}`,
+          ...failed.map((result) => `${result.name}: ${result.error ?? ""}`),
+        ].join(" "),
+        icon: failed.length ? "error" : "success",
+      });
+    },
     onError: (error) =>
       showPopup({ header: t`Unable to apply defaults`, message: error.message, icon: "error" }),
   });
@@ -176,6 +208,18 @@ function WorkspaceList() {
 
   return (
     <div className="overflow-x-auto">
+      <div className="mb-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={applyToAll.isPending || applying.size > 0}
+          onClick={() => {
+            if (window.confirm(t`Apply Coraggio defaults to every diocese?`)) applyToAll.mutate();
+          }}
+        >
+          {applyToAll.isPending ? t`Applying to all dioceses…` : t`Apply defaults to all dioceses`}
+        </Button>
+      </div>
       <table className="min-w-full text-left text-sm text-neutral-900 dark:text-dark-1000">
         <thead className="text-neutral-500 dark:text-dark-900">
           <tr>
@@ -210,12 +254,12 @@ function WorkspaceList() {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={applyDefaults.isPending}
-                    onClick={() =>
-                      applyDefaults.mutate({ workspacePublicId: workspace.publicId })
-                    }
+                    disabled={applyToAll.isPending || applying.has(workspace.publicId)}
+                    onClick={() => applyToWorkspace(workspace.publicId)}
                   >
-                    {t`Apply Coraggio defaults`}
+                    {applying.has(workspace.publicId)
+                      ? t`Applying…`
+                      : t`Apply Coraggio defaults`}
                   </Button>
                 </td>
               </tr>
@@ -252,7 +296,7 @@ export default function AdminView() {
             <section className={sectionClass}>
               <h2 className={headingClass}>{t`Dioceses`}</h2>
               <p className={helpClass}>
-                {t`"Apply Coraggio defaults" re-applies the VD role restrictions, adds any NSPV admins who aren't members yet, creates the archive board if it's missing, sets weeks to start on Sunday, adds missing built-in labels and replaces the boards' contact fields config with the built-in template's (contacts' values are kept).`}
+                {t`"Apply Coraggio defaults" re-applies the VD role restrictions, adds any NSPV admins who aren't members yet, creates the archive board if it's missing, sets weeks to start on Sunday, adds missing built-in labels and replaces the boards' contact fields config with the built-in template's (contacts' values are kept), then encrypts contacts' sensitive data that isn't encrypted yet. "Apply defaults to all dioceses" does it for every workspace with a pipeline board; after a template change you can also run scripts/apply-defaults.sh.`}
               </p>
               <WorkspaceList />
             </section>
