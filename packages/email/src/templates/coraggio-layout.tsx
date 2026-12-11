@@ -227,12 +227,15 @@ export const CoraggioEmailLayout = ({
           {finePrint ? <Text style={finePrintStyle}>{finePrint}</Text> : null}
         </Section>
       </Container>
+      {/* the rule spans the 600px column, not the window, so on wide screens
+          its ends mark the column and the left-aligned content reads as centred */}
       <Hr
         style={{
           borderColor: colours.rule,
           borderWidth: "1px 0 0",
-          margin: "16px 0 0",
+          margin: "16px auto 0",
           width: "100%",
+          maxWidth: "600px",
         }}
       />
       <Container style={{ maxWidth: "600px", margin: "0 auto" }}>

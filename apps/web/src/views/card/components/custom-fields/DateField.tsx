@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { format, parseISO, isValid, parse } from "date-fns";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { HiMiniPlus, HiXMark } from "react-icons/hi2";
 
 import DateSelector from "~/components/DateSelector";
@@ -30,6 +30,11 @@ export function DateField({
   const [isOpen, setIsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(embedded);
   const inputRef = useRef<HTMLInputElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [popoverPlacement, setPopoverPlacement] = useState({
+    shift: 0,
+    above: false,
+  });
   
   const externalValue = value != null ? String(value) : "";
   const dateObj = externalValue ? parseISO(externalValue) : null;
@@ -46,6 +51,49 @@ export function DateField({
       );
     }
   }, [externalValue, isDateTime, isTyping, dateObj]);
+
+  // Keep the calendar inside the nearest clipping container (e.g. the card
+  // sidebar): a field in a right-hand column would otherwise open it past the
+  // container's right edge, and a field low in the sidebar past its bottom.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const panel = popoverRef.current;
+    const anchor = panel?.offsetParent;
+    if (!panel || !anchor) return;
+    let bounds = {
+      left: 0,
+      top: 0,
+      right: document.documentElement.clientWidth,
+      bottom: document.documentElement.clientHeight,
+    };
+    for (let el = panel.parentElement; el; el = el.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(el);
+      if (overflowX !== "visible" || overflowY !== "visible") {
+        const rect = el.getBoundingClientRect();
+        bounds = {
+          left: Math.max(bounds.left, rect.left),
+          top: Math.max(bounds.top, rect.top),
+          right: Math.min(bounds.right, rect.right),
+          bottom: Math.min(bounds.bottom, rect.bottom),
+        };
+        break;
+      }
+    }
+    // Measure from the field (which never moves), not the panel, so the
+    // result does not depend on the placement already applied.
+    const field = anchor.getBoundingClientRect();
+    const overflow = field.left + panel.offsetWidth - bounds.right;
+    const height = panel.offsetHeight + 4;
+    setPopoverPlacement({
+      shift:
+        overflow > 0
+          ? -Math.max(0, Math.min(overflow + 8, field.left - bounds.left))
+          : 0,
+      above:
+        field.bottom + height > bounds.bottom &&
+        field.top - height >= bounds.top,
+    });
+  }, [isOpen]);
 
   const handleDateSelect = (date: Date | undefined) => {
     if (!canEdit) return;
@@ -193,7 +241,9 @@ export function DateField({
         <>
           <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
           <div
-            className="absolute left-0 top-full z-20 mt-1 rounded-md border border-light-200 bg-light-50 shadow-lg dark:border-dark-200 dark:bg-dark-100"
+            ref={popoverRef}
+            style={{ left: popoverPlacement.shift }}
+            className={`absolute z-20 w-max rounded-md ${popoverPlacement.above ? "bottom-full mb-1" : "top-full mt-1"} border border-light-200 bg-light-50 shadow-lg dark:border-dark-200 dark:bg-dark-100`}
             onClick={(e) => e.stopPropagation()}
           >
             <DateSelector

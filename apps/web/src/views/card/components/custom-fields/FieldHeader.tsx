@@ -39,7 +39,7 @@ export function FieldHeader({
     >
       <div className="flex items-center gap-1">
         {/* a locked (sensitive) header keeps the chevron's space, to line up */}
-        {!onToggle && sensitive && <span className="h-4 w-4 shrink-0" />}
+        {!onToggle && sensitive && <span className="kan-field-header-chevron-spacer h-4 w-4 shrink-0" />}
         {onToggle && (
           collapsed ? (
             <HiChevronRight className="kan-field-header-chevron h-4 w-4 shrink-0 text-neutral-400" />
