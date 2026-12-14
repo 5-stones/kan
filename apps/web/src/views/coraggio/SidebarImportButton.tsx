@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
-import { useState } from "react";
+import { useRouter } from "next/router";
+import { useEffect, useState } from "react";
 import { HiOutlineArrowUpTray } from "react-icons/hi2";
 import { twMerge } from "tailwind-merge";
 
@@ -16,7 +17,18 @@ export default function SidebarImportButton({
   const { main } = useBoardsNav();
   const { canCreateCard } = usePermissions();
   const [isOpen, setIsOpen] = useState(false);
-  if (!main || !canCreateCard) return null;
+  const router = useRouter();
+  const canImport = !!main && canCreateCard;
+
+  // ?import=1 (the admin app's welcome screen): open once, then drop it from the URL
+  useEffect(() => {
+    if (!router.isReady || router.query.import !== "1" || !canImport) return;
+    setIsOpen(true);
+    const { import: _import, ...query } = router.query;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  }, [router, canImport]);
+
+  if (!canImport) return null;
 
   const name = t`Import contacts`;
 

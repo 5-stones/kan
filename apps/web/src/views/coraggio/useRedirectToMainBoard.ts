@@ -14,7 +14,10 @@ export function useRedirectToMainBoard() {
   const { isPending, main } = useBoardsNav();
 
   useEffect(() => {
-    if (main) void router.replace(`/boards/${main.publicId}`);
+    if (!main) return;
+    // ?import=1 (the admin app's welcome screen) opens the contact import there
+    const query = router.query.import === "1" ? "?import=1" : "";
+    void router.replace(`/boards/${main.publicId}${query}`);
   }, [main, router]);
 
   return isPending || !!main;
