@@ -17,6 +17,7 @@ import {
   loadBuiltInBoardTemplate,
 } from "./boardTemplate";
 import { splitMainAndArchiveBoards } from "./boards";
+import { moveExistingParentInfo } from "./parentInfo";
 import { applyVdRolePermissions } from "./roles";
 import { sealExistingCards } from "./sensitive";
 
@@ -165,11 +166,22 @@ async function ensureSensitiveDataEncrypted(db: dbClient, workspaceId: number) {
   if (sealed) log.info({ workspaceId, sealed }, "Encrypted sensitive contact data");
 }
 
+/** Moves the old free-text parent info into the Parent Information section's notes. */
+async function ensureParentInfoMoved(db: dbClient, workspaceId: number) {
+  const { main, archive } = splitMainAndArchiveBoards(
+    await coraggioRepo.getWorkspaceBoardsWithLists(db, workspaceId),
+  );
+  const boardIds = [main, archive].flatMap((board) => (board ? [board.id] : []));
+  const moved = await moveExistingParentInfo(db, boardIds);
+  if (moved) log.info({ workspaceId, moved }, "Moved parent info to the parents section");
+}
+
 /**
  * Re-applies Coraggio defaults to a workspace: VD role restrictions, NSPV admin
  * membership, the archive board, missing template labels, the template's
- * contact fields config, encryption of existing sensitive data, and the Sunday
- * week start. `actorUserId` is recorded as the creator of anything it adds.
+ * contact fields config, the move of old parent info, encryption of existing
+ * sensitive data, and the Sunday week start. `actorUserId` is recorded as the
+ * creator of anything it adds.
  */
 export async function applyCoraggioDefaults(
   db: dbClient,
@@ -181,6 +193,7 @@ export async function applyCoraggioDefaults(
   await ensureArchiveBoard(db, workspace.id, actorUserId);
   await ensureTemplateLabels(db, workspace.id, actorUserId);
   await ensureTemplateFieldsConfig(db, workspace.id);
+  await ensureParentInfoMoved(db, workspace.id);
   await ensureSensitiveDataEncrypted(db, workspace.id);
   // weeks start on Sunday (the setting is hidden from VDs)
   await workspaceRepo.update(db, workspace.publicId, { weekStartDay: 0 });

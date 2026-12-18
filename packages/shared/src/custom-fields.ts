@@ -54,6 +54,8 @@ export interface CustomFieldDef {
   hideLabel?: boolean;
   /** section fields: render compactly as "label: value" beneath the previous field, sharing its layout cell */
   inline?: boolean;
+  // coraggio: a note attached to the previous field: "+ note" under it until it's filled in
+  note?: boolean;
   placeholder?: string;
   description?: string;
   autofillLimit?: number;
@@ -82,6 +84,7 @@ export const CustomFieldDefSchema: z.ZodType<CustomFieldDef> = z.lazy(() =>
     alwaysExpanded: z.boolean().optional(),
     hideLabel: z.boolean().optional(),
     inline: z.boolean().optional(),
+    note: z.boolean().optional(), // coraggio
     placeholder: z.string().optional(),
     description: z.string().optional(),
     autofillLimit: z.number().optional(),

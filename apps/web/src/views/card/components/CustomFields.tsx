@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { t } from "@lingui/core/macro";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   CustomFieldDef,
@@ -217,6 +218,23 @@ function CardDetailField({
     }
   };
 
+  // coraggio: a note attached to the previous field ("+ note" until it's filled in)
+  if (!isComplex && (field as CustomFieldDef).note && !isSidebar) {
+    return (
+      <NoteField
+        fieldKey={fieldKey}
+        field={field as CustomFieldDef}
+        value={value as unknown}
+        onChange={onChange}
+        workspaceMembers={workspaceMembers}
+        canEdit={canEdit}
+        hidden={hidden}
+        boardPublicId={boardPublicId}
+        sectionKey={sectionKey}
+      />
+    );
+  }
+
   if (!isComplex && field.inline && !isSidebar) {
     return (
       <div
@@ -323,6 +341,94 @@ function CardDetailField({
   );
 }
 
+// coraggio: a field's note, e.g. under a slider. While empty it's just a
+// "+ note" button; it closes again if left empty.
+function NoteField({
+  fieldKey,
+  field,
+  value,
+  onChange,
+  workspaceMembers,
+  canEdit,
+  hidden,
+  boardPublicId,
+  sectionKey,
+}: {
+  fieldKey: string;
+  field: CustomFieldDef;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  workspaceMembers: WorkspaceMember[];
+  canEdit: boolean;
+  hidden: boolean;
+  boardPublicId: string;
+  sectionKey?: string;
+}) {
+  const hasValue = value != null && String(value).trim() !== "";
+  const [open, setOpen] = useState(false);
+  const [focusOnOpen, setFocusOnOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!focusOnOpen) return;
+    containerRef.current?.querySelector("textarea")?.focus();
+    setFocusOnOpen(false);
+  }, [focusOnOpen]);
+
+  if (!hasValue && !open && !hidden) {
+    if (!canEdit) return null;
+    return (
+      <div className={`kan-field-row kan-field-row-${fieldKey} kan-field-row-note flex justify-end`}>
+        <button
+          type="button"
+          className="kan-field-note-add text-xs text-neutral-500 hover:text-neutral-900 dark:text-dark-700 dark:hover:text-dark-1000"
+          onClick={() => {
+            setOpen(true);
+            setFocusOnOpen(true);
+          }}
+        >
+          + {t`note`}
+        </button>
+      </div>
+    );
+  }
+
+  const sensitive = Boolean(field.sensitive);
+  return (
+    <div
+      ref={containerRef}
+      className={`kan-field-row kan-field-row-${fieldKey} kan-field-row-note flex flex-col`}
+      onBlur={(e) => {
+        // left empty: back to "+ note"
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        const textarea = e.currentTarget.querySelector("textarea");
+        if (!textarea || textarea.value.trim() === "") setOpen(false);
+      }}
+    >
+      <label className="kan-field-label mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
+        <span className="inline-flex items-center gap-1">
+          {t`notes`}
+          {sensitive && <SensitiveIcon />}
+        </span>
+      </label>
+      {hidden ? (
+        <SensitivePlaceholder />
+      ) : (
+        <FieldRenderer
+          fieldKey={fieldKey}
+          field={field}
+          value={value}
+          onChange={onChange}
+          workspaceMembers={workspaceMembers}
+          canEdit={canEdit}
+          boardPublicId={boardPublicId}
+          sectionKey={sectionKey}
+        />
+      )}
+    </div>
+  );
+}
+
 // ─── Section sub-components ───────────────────────────────────────────────────
 
 /**
@@ -332,7 +438,8 @@ function groupInlineFields(fields: Record<string, CustomFieldDef>) {
   const groups: { key: string; fields: [string, CustomFieldDef][] }[] = [];
   for (const entry of Object.entries(fields)) {
     const last = groups[groups.length - 1];
-    if (entry[1].inline && last) {
+    // coraggio: notes stay with the field they belong to
+    if ((entry[1].inline || entry[1].note) && last) {
       last.fields.push(entry);
     } else {
       groups.push({ key: entry[0], fields: [entry] });

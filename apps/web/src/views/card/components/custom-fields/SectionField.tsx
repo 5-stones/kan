@@ -209,7 +209,7 @@ function MultipleSection({
     const [firstKey, firstField] = firstEntry;
     const val = record[firstKey];
     if (val == null || val === "") return null;
-    return { title: firstField.title, value: String(val), hideLabel: firstField.hideLabel };
+    return { title: firstField.title, value: displayValue(firstField, val), hideLabel: firstField.hideLabel };
   };
 
   return (
@@ -245,12 +245,13 @@ function MultipleSection({
             </div>
           ) : (
             <div className="flex items-start justify-between">
-              <div className="flex flex-col gap-0.5">
+              {/* coraggio: class hooks for the theme (parents: two columns) */}
+              <div className="kan-list-summary flex flex-col gap-0.5">
                 {(() => {
                   const summary = getSummary(record);
                   if (summary) {
                     return (
-                      <span className="text-sm font-semibold text-neutral-900 dark:text-dark-1000">
+                      <span className="kan-list-summary-title text-sm font-semibold text-neutral-900 dark:text-dark-1000">
                         {!summary.hideLabel && (
                           <span className="text-neutral-500 dark:text-dark-600 font-medium mr-1">{summary.title}:</span>
                         )}
@@ -268,14 +269,17 @@ function MultipleSection({
                   .slice(1)
                   .map(([subKey, subField]) =>
                     record[subKey] != null && record[subKey] !== "" ? (
-                      <span key={subKey} className="text-sm">
+                      <span
+                        key={subKey}
+                        className={`kan-list-summary-field kan-list-summary-field-${subKey} text-sm`}
+                      >
                         {!subField.hideLabel && (
                           <>
-                            <span className="font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
-                            <span className="mx-1 text-neutral-400 dark:text-dark-600">:</span>
+                            <span className="kan-list-summary-label font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
+                            <span className="kan-list-summary-colon mx-1 text-neutral-400 dark:text-dark-600">:</span>
                           </>
                         )}
-                        <span className="text-neutral-900 dark:text-dark-1000">{String(record[subKey])}</span>
+                        <span className="text-neutral-900 dark:text-dark-1000">{displayValue(subField, record[subKey])}</span>
                       </span>
                     ) : null,
                   )}
@@ -330,4 +334,8 @@ function MultipleSection({
   );
 }
 
-
+// coraggio: option labels instead of their keys (e.g. "High School", not "high_school")
+function displayValue(field: CustomFieldDef, value: unknown) {
+  const values = Array.isArray(value) ? value : [value];
+  return values.map((v) => field.options?.[String(v)] ?? String(v)).join(", ");
+}
