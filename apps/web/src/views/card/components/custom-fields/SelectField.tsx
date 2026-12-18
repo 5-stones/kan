@@ -5,6 +5,8 @@ import { t } from "@lingui/core/macro";
 import type { CustomFieldDef } from "@kan/shared";
 import { api } from "~/utils/api";
 
+import { AutofillInput } from "./AutofillInput"; // coraggio
+
 interface Props {
   fieldKey: string;
   field: CustomFieldDef;
@@ -30,8 +32,15 @@ export function SelectField({
 }: Props) {
   const options = field.options ?? {};
   const isMultiple = field.multiple ?? false;
-  const placeholder = field.placeholder ?? (isMultiple ? t`Select options...` : t`Select option...`);
   const style = field.style ?? "dropdown";
+  // coraggio: autofill takes free text too
+  const placeholder =
+    field.placeholder ??
+    (style === "autofill"
+      ? t`Choose or type...`
+      : isMultiple
+        ? t`Select options...`
+        : t`Select option...`);
   const alwaysExpanded = field.alwaysExpanded ?? false;
 
   const isCheckboxOrRadio = style === "checkbox" || style === "radio";
@@ -49,6 +58,12 @@ export function SelectField({
       ),
     },
   );
+
+  // coraggio: autofill suggestions, option labels first
+  const autofillItems = [
+    ...Object.values(options),
+    ...((suggestions as string[] | undefined) ?? []),
+  ];
 
   // Apply default when value is null/undefined/empty
   const effectiveValue = (() => {
@@ -152,8 +167,7 @@ export function SelectField({
     }
   };
 
-  const handleDraftAutofillChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+  const handleDraftAutofillChange = (val: string) => {
     // If the typed value matches a label, store the key. Otherwise store the raw value.
     const matchingKey = Object.entries(options).find(([, label]) => label === val)?.[0];
     setDraft(val ? [matchingKey ?? val] : []);
@@ -278,9 +292,8 @@ export function SelectField({
 
   // ── Always-expanded or Embedded: autofill ─────────────────────────────────────
   if ((alwaysExpanded || embedded) && style === "autofill") {
-    const handleImmediateAutofillChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleImmediateAutofillChange = (val: string) => {
       if (!canEdit) return;
-      const val = e.target.value;
       const matchingKey = Object.entries(options).find(([, label]) => label === val)?.[0];
       onChange(matchingKey ?? (val || null));
     };
@@ -296,23 +309,15 @@ export function SelectField({
         className={`kan-custom-field kan-field-${fieldKey} kan-select-${style}`}
         data-field-key={fieldKey}
       >
-        <input
-          type="text"
-          list={`${fieldKey}-datalist`}
+        {/* coraggio: suggestions open on focus (was a <datalist>) */}
+        <AutofillInput
           value={displayValue}
           onChange={handleImmediateAutofillChange}
+          items={autofillItems}
           disabled={!canEdit}
           placeholder={placeholder}
           className="w-full rounded border border-light-400 bg-light-50 px-2 py-1.5 text-sm text-neutral-900 focus:border-neutral-400 focus:outline-none disabled:opacity-60 dark:border-dark-700 dark:bg-dark-100 dark:text-dark-1000 dark:focus:border-dark-600"
         />
-        <datalist id={`${fieldKey}-datalist`}>
-          {Object.entries(options).map(([key, label]) => (
-            <option key={key} value={label} />
-          ))}
-          {(suggestions as string[] ?? []).map((val: string) => (
-            <option key={`suggestion-${val}`} value={val} />
-          ))}
-        </datalist>
       </div>
     );
   }
@@ -397,24 +402,14 @@ export function SelectField({
           ))}
         </select>
       ) : style === "autofill" ? (
-        <>
-          <input
-            type="text"
-            list={`${fieldKey}-datalist`}
-            value={options[draft[0] ?? ""] ?? draft[0] ?? ""}
-            onChange={handleDraftAutofillChange}
-            placeholder={placeholder}
-            className="w-full rounded border border-light-400 bg-transparent px-2 py-1.5 text-sm text-neutral-900 focus:border-neutral-400 focus:outline-none dark:border-dark-400 dark:text-dark-1000 dark:focus:border-dark-600"
-          />
-          <datalist id={`${fieldKey}-datalist`}>
-            {Object.entries(options).map(([key, label]) => (
-              <option key={key} value={label} />
-            ))}
-            {(suggestions as string[] ?? []).map((val: string) => (
-              <option key={`suggestion-${val}`} value={val} />
-            ))}
-          </datalist>
-        </>
+        // coraggio: suggestions open on focus (was a <datalist>)
+        <AutofillInput
+          value={options[draft[0] ?? ""] ?? draft[0] ?? ""}
+          onChange={handleDraftAutofillChange}
+          items={autofillItems}
+          placeholder={placeholder}
+          className="w-full rounded border border-light-400 bg-transparent px-2 py-1.5 text-sm text-neutral-900 focus:border-neutral-400 focus:outline-none dark:border-dark-400 dark:text-dark-1000 dark:focus:border-dark-600"
+        />
       ) : (
         <div className="flex flex-col gap-1">
           {Object.entries(options).map(([key, label]) => (

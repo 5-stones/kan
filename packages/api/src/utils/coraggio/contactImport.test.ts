@@ -46,6 +46,29 @@ contact:
     address:
       title: Mailing Address
       type: address
+parents:
+  title: Parent Information
+  type: section
+  fields:
+    guardians:
+      title: Parent / Guardian
+      type: list
+      fields:
+        name: { title: Name, type: text, hideLabel: true }
+        email: { title: Email, type: email }
+        address: { title: Mailing Address, type: text }
+        relationship:
+          title: Relationship
+          type: select
+          style: autofill
+          options: { father: father, mother: mother }
+        contactPermissions:
+          title: Contact Permissions
+          type: select
+          multiple: true
+          style: checkbox
+          options: { email: email, text: text, phone: phone call }
+          allowOther: other
 spiritual:
   title: Spiritual Details
   type: section
@@ -211,6 +234,20 @@ describe("parseCustomFieldValue round-trips the export", () => {
       "Cathedral Prep – High School –  – 2020; Gannon – College – Theology",
     );
     expect(roundTrip("Personal Details: Education History", value)).toEqual({ value });
+  });
+
+  it("list entries with a comma address and multi-select permissions", () => {
+    const value = [
+      {
+        name: "Greg Bellamy",
+        email: "greg@example.com",
+        address: "5555 Any St., Anytown, ST 55555",
+        relationship: "father",
+        contactPermissions: ["email", "phone", "after 5pm"],
+      },
+      { name: "Ann Bellamy", relationship: "Aunt", contactPermissions: ["text"] },
+    ];
+    expect(roundTrip("Parent Information: Parent / Guardian", value)).toEqual({ value });
   });
 
   it("timeseries whose notes contain semicolons and dashes", () => {
