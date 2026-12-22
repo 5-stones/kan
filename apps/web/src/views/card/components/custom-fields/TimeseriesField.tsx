@@ -1,12 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
-import { HiPencil, HiPlus, HiXMark, HiCheck } from "react-icons/hi2";
+import { HiCheck, HiLockClosed, HiPencil, HiPlus, HiXMark } from "react-icons/hi2";
 
 import type { CustomFieldDef } from "@kan/shared";
 import type { WorkspaceMember } from "~/components/Editor";
 
 import { FieldRenderer } from "./FieldRenderer";
-import { SensitiveIcon } from "./Sensitive";
 
 interface TimeseriesEntry {
   timestamp: string;
@@ -153,7 +152,6 @@ export function TimeseriesField({
             {!subField.hideLabel && (
               <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
                 {subField.title}
-                {subField.sensitive && <SensitiveIcon />}
               </label>
             )}
             <FieldRenderer
@@ -221,12 +219,14 @@ export function TimeseriesField({
                       <span key={subKey} className="inline-flex items-center gap-1 text-sm">
                         <span className="font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
                         <span className="text-neutral-400 dark:text-dark-600">:</span>
-                        <SensitiveIcon />
+                        <HiLockClosed
+                          className="h-3.5 w-3.5 shrink-0 text-neutral-400 dark:text-dark-700"
+                          aria-label={t`Sensitive. Only the diocese team can see this.`}
+                        />
                       </span>
                     ) : entry[subKey] != null && entry[subKey] !== "" ? (
                       <span key={subKey} className="text-sm">
                         <span className="font-medium text-neutral-800 dark:text-dark-900">{subField.title}</span>
-                        {subField.sensitive && <SensitiveIcon className="ml-1 align-[-2px]" />}
                         <span className="mx-1 text-neutral-400 dark:text-dark-600">:</span>
                         <span className="text-neutral-900 dark:text-dark-1000">{String(entry[subKey])}</span>
                       </span>

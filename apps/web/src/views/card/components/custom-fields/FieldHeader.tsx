@@ -1,7 +1,5 @@
 import { HiPlus, HiChevronDown, HiChevronRight } from "react-icons/hi2";
 
-import { SensitiveIcon } from "./Sensitive";
-
 interface FieldHeaderProps {
   title: string;
   onToggle?: () => void;
@@ -9,7 +7,7 @@ interface FieldHeaderProps {
   collapsed?: boolean;
   canEdit?: boolean;
   isSection?: boolean;
-  /** Encrypted field or section: shows a lock */
+  /** Encrypted field or section: a hidden one keeps the chevron's space */
   sensitive?: boolean;
 }
 
@@ -48,7 +46,6 @@ export function FieldHeader({
           )
         )}
         {title}
-        {sensitive && <SensitiveIcon className="ml-0.5" />}
       </div>
       {(onAdd || (isSection && onToggle && collapsed)) && canEdit && (
         <button

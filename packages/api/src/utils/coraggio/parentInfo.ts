@@ -1,5 +1,5 @@
 // Coraggio: parent info moved from a free-text field in Personal Details
-// (personal.parentInfo) to its own Parent Information section. The old text is
+// (personal.parentInfo) to its own Parent / Guardian Information section. The old text is
 // kept as that section's notes (parents.notes). Run by Apply defaults.
 import type { dbClient } from "@kan/db/client";
 import * as coraggioRepo from "@kan/db/repository/coraggio.repo";

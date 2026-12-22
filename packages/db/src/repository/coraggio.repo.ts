@@ -629,6 +629,33 @@ export const addMissingBoardLabels = async (
   return missing.length;
 };
 
+/**
+ * Renames a board's label named `fromName` (ignoring case) to `toName`, keeping
+ * it on its cards. Does nothing when the board already has a label named
+ * `toName` or none named `fromName`. Returns whether a label was renamed.
+ */
+export const renameBoardLabel = async (
+  db: dbClient,
+  boardId: number,
+  fromName: string,
+  toName: string,
+) => {
+  const live = and(eq(labels.boardId, boardId), isNull(labels.deletedAt));
+  const [target] = await db
+    .select({ id: labels.id })
+    .from(labels)
+    .where(and(live, sql`lower(${labels.name}) = ${toName.toLowerCase()}`))
+    .limit(1);
+  if (target) return false;
+
+  const renamed = await db
+    .update(labels)
+    .set({ name: toName, updatedAt: new Date() })
+    .where(and(live, sql`lower(${labels.name}) = ${fromName.toLowerCase()}`))
+    .returning({ id: labels.id });
+  return renamed.length > 0;
+};
+
 /* ---------------------------------------------------------- sensitive data */
 
 /** Stored description and customData of a card, with its board's fields config. */

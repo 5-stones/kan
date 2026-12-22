@@ -41,9 +41,9 @@ import { FieldHeader } from "../../card/components/custom-fields/FieldHeader";
 import { TimeseriesField } from "../../card/components/custom-fields/TimeseriesField";
 import { NewContactDateField } from "../../coraggio/NewContactDateField"; // coraggio
 import { useEditableLabel } from "../../coraggio/useEditableLabel"; // coraggio
+import { useLabelOrder } from "../../coraggio/useLabelOrder"; // coraggio
 import { useHideNspvAdmins } from "../../coraggio/useHideNspvAdmins"; // coraggio
 import { useCanViewSensitive } from "../../coraggio/useSensitiveAccess"; // coraggio
-import { SensitiveIcon } from "../../card/components/custom-fields/Sensitive"; // coraggio
 
 type NewCardFormInput = NewCardInput & {
   isCreateAnotherEnabled: boolean;
@@ -77,6 +77,7 @@ export function NewCardForm({
   const hideNspvAdmins = useHideNspvAdmins(); // coraggio
   const { closeModal, openModal, modalStates, clearModalState } = useModal();
   const isEditableLabel = useEditableLabel(); // coraggio
+  const sortLabels = useLabelOrder(); // coraggio
 
   const utils = api.useUtils();
 
@@ -246,7 +247,7 @@ export function NewCardForm({
   }, []);
 
   const formattedLabels =
-    boardData?.labels.map((label) => ({
+    sortLabels(boardData?.labels ?? [], (label) => label.name).map((label) => ({ // coraggio: template order
       key: label.publicId,
       value: label.name,
       leftIcon: <LabelIcon colourCode={label.colourCode} />,
@@ -625,7 +626,6 @@ export function NewCardForm({
         <div className="mt-4">
           <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
             {descriptionDisplayTitle}
-            {descriptionSensitive && <SensitiveIcon />}
           </label>
           <div className="block max-h-48 min-h-24 w-full overflow-y-auto rounded-md border-0 bg-dark-300 bg-white/5 px-3 py-2 text-sm shadow-sm ring-1 ring-inset ring-light-600 focus-within:ring-2 focus-within:ring-inset focus-within:ring-light-700 dark:ring-dark-700 dark:focus-within:ring-dark-700 sm:leading-6">
             <Editor
@@ -732,7 +732,6 @@ function NewCardField({
         {!field.hideLabel && (
           <label className="mb-2 flex items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
             {field.title}
-            {(field as CustomFieldDef).sensitive && <SensitiveIcon /> /* coraggio */}
           </label>
         )}
         <FieldRenderer
@@ -951,7 +950,6 @@ function NewCardCustomSection({
     >
       <FieldHeader
         title={section.title ?? sectionKey}
-        sensitive={!!(section as CustomTopLevelSection).sensitive /* coraggio */}
         onToggle={handleToggle}
         onAdd={
           section.type === "list" || section.type === "timeseries"

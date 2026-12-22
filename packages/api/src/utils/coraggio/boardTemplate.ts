@@ -21,6 +21,8 @@ const BoardTemplateFileSchema = z.object({
       z.object({
         name: z.string().min(1),
         colour: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        /** former names: Apply defaults renames these labels on existing boards */
+        renamedFrom: z.array(z.string().min(1)).default([]),
       }),
     )
     .default([]),
@@ -44,7 +46,7 @@ export const DEFAULT_ARCHIVE_BOARD = {
 export interface BuiltInBoardTemplate {
   name: string;
   lists: string[];
-  labels: { name: string; colour: string | null }[];
+  labels: { name: string; colour: string | null; renamedFrom: string[] }[];
   customFieldsConfig: string | null;
   archiveBoard: { name: string; lists: string[] } | null;
 }
@@ -79,6 +81,7 @@ export function loadBuiltInBoardTemplate(): BuiltInBoardTemplate | null {
       labels: parsed.labels.map((label) => ({
         name: label.name,
         colour: label.colour ?? null,
+        renamedFrom: label.renamedFrom,
       })),
       customFieldsConfig,
       archiveBoard: parsed.archiveBoard ?? null,

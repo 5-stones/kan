@@ -68,9 +68,9 @@ export function getFollowUpTask(customData: CustomData): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** Home parish (`spiritual.homeParish`), shown next to the contact's name in emails. */
+/** Current parish (`spiritual.currentParish`), shown next to the contact's name in emails. */
 export function getContactParish(customData: CustomData): string {
-  const value = getCustomDataValue(customData, "spiritual", "homeParish");
+  const value = getCustomDataValue(customData, "spiritual", "currentParish");
   return typeof value === "string" ? value.trim() : "";
 }
 

@@ -8,6 +8,7 @@ import { usePopup } from "~/providers/popup";
 import { api } from "~/utils/api";
 import { invalidateCard } from "~/utils/cardInvalidation";
 import { useEditableLabel } from "~/views/coraggio/useEditableLabel"; // coraggio
+import { useLabelOrder } from "~/views/coraggio/useLabelOrder"; // coraggio
 
 interface LabelSelectorProps {
   cardPublicId: string;
@@ -34,6 +35,7 @@ export default function LabelSelector({
   const { openModal } = useModal();
   const { showPopup } = usePopup();
   const isEditableLabel = useEditableLabel(); // coraggio
+  const sortLabels = useLabelOrder(); // coraggio
 
   const addOrRemoveLabel = api.card.addOrRemoveLabel.useMutation({
     onMutate: async (update) => {
@@ -87,7 +89,8 @@ export default function LabelSelector({
     },
   });
 
-  const selectedLabels = labels.filter((label) => label.selected);
+  const sortedLabels = sortLabels(labels, (label) => label.value); // coraggio: template order
+  const selectedLabels = sortedLabels.filter((label) => label.selected);
 
   return (
     <>
@@ -97,7 +100,7 @@ export default function LabelSelector({
         </div>
       ) : (
         <CheckboxDropdown
-          items={labels}
+          items={sortedLabels}
           handleSelect={(_, label) => {
             addOrRemoveLabel.mutate({ cardPublicId, labelPublicId: label.key });
           }}

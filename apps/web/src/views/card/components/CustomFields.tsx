@@ -16,7 +16,7 @@ import { api } from "~/utils/api";
 
 import { FieldRenderer } from "./custom-fields/FieldRenderer";
 import { FieldHeader } from "./custom-fields/FieldHeader";
-import { SensitiveIcon, SensitivePlaceholder } from "./custom-fields/Sensitive";
+import { SensitivePlaceholder } from "./custom-fields/Sensitive";
 import { TimeseriesField } from "./custom-fields/TimeseriesField";
 
 interface Props {
@@ -242,8 +242,7 @@ function CardDetailField({
         className={`kan-field-row kan-field-row-${fieldKey} kan-field-row-inline flex flex-row items-baseline gap-1`}
       >
         <label className="kan-field-label inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
-          {field.title}
-          {sensitive && <SensitiveIcon />}:
+          {field.title}:
         </label>
         <div className="min-w-0 flex-1">
           {hidden ? <SensitivePlaceholder /> : <FieldRenderer
@@ -277,7 +276,6 @@ function CardDetailField({
           >
             <span className="inline-flex items-center gap-1">
               {field.title}
-              {sensitive && <SensitiveIcon />}
             </span>
           </label>
         )}
@@ -408,7 +406,6 @@ function NoteField({
       <label className="kan-field-label mb-2 block text-xs font-medium text-[rgb(126,126,126)] dark:text-dark-800">
         <span className="inline-flex items-center gap-1">
           {t`notes`}
-          {sensitive && <SensitiveIcon />}
         </span>
       </label>
       {hidden ? (

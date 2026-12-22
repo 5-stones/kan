@@ -13,6 +13,7 @@ import Avatar from "~/components/Avatar";
 import Button from "~/components/Button";
 import CheckboxDropdown from "~/components/CheckboxDropdown";
 import LabelIcon from "~/components/LabelIcon";
+import { useLabelOrder } from "~/views/coraggio/useLabelOrder"; // coraggio
 import {
   formatMemberDisplayName,
   formatToArray,
@@ -59,6 +60,7 @@ const Filters = ({
   iconOnly?: boolean;
 }) => {
   const router = useRouter();
+  const sortLabels = useLabelOrder(); // coraggio
 
   const clearFilters = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -99,7 +101,7 @@ const Filters = ({
     ),
   }));
 
-  const formattedLabels = labels.map((label) => ({
+  const formattedLabels = sortLabels(labels, (label) => label.name).map((label) => ({ // coraggio: template order
     key: label.publicId,
     value: label.name,
     selected: !!router.query.labels?.includes(label.publicId),

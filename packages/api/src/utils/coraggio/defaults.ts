@@ -101,9 +101,10 @@ export async function ensureArchiveBoard(
 }
 
 /**
- * Adds the built-in template's labels that the main and archive boards are
+ * Renames labels the template lists under `renamedFrom` (contacts keep them),
+ * then adds the built-in template's labels that the main and archive boards are
  * missing (by name, ignoring case), e.g. a label added to the template after
- * the diocese was onboarded. Existing labels are left alone.
+ * the diocese was onboarded. Other existing labels are left alone.
  */
 async function ensureTemplateLabels(
   db: dbClient,
@@ -121,7 +122,13 @@ async function ensureTemplateLabels(
     colourCode: label.colour,
   }));
   for (const board of [main, archive]) {
-    if (board) await coraggioRepo.addMissingBoardLabels(db, board.id, wanted, userId);
+    if (!board) continue;
+    for (const label of template.labels) {
+      for (const former of label.renamedFrom) {
+        await coraggioRepo.renameBoardLabel(db, board.id, former, label.name);
+      }
+    }
+    await coraggioRepo.addMissingBoardLabels(db, board.id, wanted, userId);
   }
 }
 
@@ -166,7 +173,7 @@ async function ensureSensitiveDataEncrypted(db: dbClient, workspaceId: number) {
   if (sealed) log.info({ workspaceId, sealed }, "Encrypted sensitive contact data");
 }
 
-/** Moves the old free-text parent info into the Parent Information section's notes. */
+/** Moves the old free-text parent info into the Parent / Guardian Information section's notes. */
 async function ensureParentInfoMoved(db: dbClient, workspaceId: number) {
   const { main, archive } = splitMainAndArchiveBoards(
     await coraggioRepo.getWorkspaceBoardsWithLists(db, workspaceId),
